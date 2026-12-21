@@ -8,6 +8,7 @@ import path from "node:path";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { handleMcpRequest } from "../apps/skillforge-academy/functions/mcp.js";
+import { handleLlmRelayRequest } from "../apps/arbitermesh-desk/functions/api/llm-relay/[[path]].js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -38,10 +39,38 @@ function isPublicCorsPath(relPath) {
   );
 }
 
-async function createStaticServer({ folder, host, port, mcpEnabled = false }) {
+async function createStaticServer({ folder, host, port, mcpEnabled = false, llmRelayEnabled = false }) {
   const realRoot = await realpath(folder);
   const server = http.createServer(async (req, res) => {
     const reqUrl = new URL(req.url || "/", `http://${host}:${port}`);
+    if (llmRelayEnabled && reqUrl.pathname.startsWith("/api/llm-relay/")) {
+      try {
+        const chunks = [];
+        for await (const chunk of req) chunks.push(chunk);
+        const bodyText = Buffer.concat(chunks).toString("utf8");
+        const webReq = new Request(reqUrl.href, {
+          method: req.method,
+          headers: req.headers,
+          body: req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS" ? undefined : bodyText,
+        });
+        const webRes = await handleLlmRelayRequest(webReq);
+        const headers = Object.fromEntries(webRes.headers.entries());
+        res.writeHead(webRes.status, headers);
+        if (webRes.body) {
+          const reader = webRes.body.getReader();
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            res.write(Buffer.from(value));
+          }
+        }
+        res.end();
+      } catch (err) {
+        res.writeHead(500, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
+        res.end(JSON.stringify({ error: err.message }));
+      }
+      return;
+    }
     if (mcpEnabled && reqUrl.pathname === "/mcp") {
       try {
         const chunks = [];
@@ -119,6 +148,7 @@ await createStaticServer({
   host: "127.0.0.1",
   port: 8080,
   mcpEnabled: false,
+  llmRelayEnabled: true,
 });
 
 await createStaticServer({

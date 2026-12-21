@@ -9,6 +9,8 @@ import { agentPresentationContext } from "../runtime/cruse.js";
 import { StubDocument } from "./stub_document.mjs";
 import { StubOption } from "./stub_option.mjs";
 import { ScriptedModel } from "./scripted_model.mjs";
+import { detectProviderFromKey, buildAzureRelayRouter } from "../provider-config.js";
+import { handleLlmRelayRequest, parseAzureRelayPath } from "../functions/api/llm-relay/[[path]].js";
 
 const NETWORK_NAME = "arbitermesh_desk";
 const BASE = "http://127.0.0.1:8080";
@@ -138,4 +140,54 @@ test("ArbiterMesh Desk 8-point self-audit and public read-only bridge pass clean
   const entries = [...registry.entries.values()];
   assert.equal(entries.length, 2);
   assert.ok(entries.every((e) => e.effect === "read" && e.callerOrigins.includes("*")));
+});
+
+test("Provider prefix detection and stateless Azure /api/llm-relay enforce allowlist and header translation", async () => {
+  assert.equal(detectProviderFromKey("sk-ant-api03-xyz")?.providerId, "claude");
+  assert.equal(detectProviderFromKey("AIzaSyDummy123")?.providerId, "gemini");
+  assert.equal(detectProviderFromKey("AQ.Ab8RN6xyz")?.providerId, "gemini");
+  assert.equal(detectProviderFromKey("sk-or-v1-abc")?.providerId, "openrouter");
+  assert.equal(detectProviderFromKey("otk_v1_eu_abc")?.router, "https://eu.api.otari.ai/api/v1");
+
+  const relayPath = buildAzureRelayRouter({
+    endpoint: "https://demo-foundry.openai.azure.com",
+    deployment: "gpt-4o",
+    apiVersion: "2024-10-21",
+  });
+  assert.equal(relayPath, "/api/llm-relay/azure/demo-foundry.openai.azure.com/gpt-4o/2024-10-21");
+  assert.ok(parseAzureRelayPath(`${relayPath}/chat/completions`));
+
+  // SSRF guard rejects non-Azure hosts
+  const blocked = await handleLlmRelayRequest(
+    new Request("https://arbitermesh-desk.pages.dev/api/llm-relay/azure/evil.example.com/gpt-4o/2024-10-21/chat/completions", {
+      method: "POST",
+      headers: { Authorization: "Bearer test-key", "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: [{ role: "user", content: "hi" }] }),
+    })
+  );
+  assert.equal(blocked.status, 400);
+
+  // Valid Azure target translates Bearer -> api-key and forwards cleanly
+  let captured = null;
+  const okResp = await handleLlmRelayRequest(
+    new Request(`https://arbitermesh-desk.pages.dev${relayPath}/chat/completions`, {
+      method: "POST",
+      headers: { Authorization: "Bearer azure-secret", "Content-Type": "application/json" },
+      body: JSON.stringify({ model: "gpt-4o", messages: [{ role: "user", content: "ok" }], stream: false }),
+    }),
+    async (url, init) => {
+      captured = { url, init };
+      return new Response(JSON.stringify({ id: "cmpl_1", choices: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+  );
+  assert.equal(okResp.status, 200);
+  assert.equal(
+    captured.url,
+    "https://demo-foundry.openai.azure.com/openai/deployments/gpt-4o/chat/completions?api-version=2024-10-21"
+  );
+  assert.equal(captured.init.headers["api-key"], "azure-secret");
+  assert.equal(captured.init.headers.Authorization, undefined);
 });

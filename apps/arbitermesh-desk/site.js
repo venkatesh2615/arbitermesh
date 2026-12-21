@@ -1,5 +1,6 @@
 import { App } from "./app.js";
 import { formatUsd } from "./desk-engine.js";
+import { mountProviderDock } from "./provider-config.js";
 
 /**
  * Mounts the Neuro SAN browser runtime on ArbiterMesh Desk, attaches live TraceBus
@@ -41,7 +42,19 @@ export class AssistantMount {
 
       if (App.page && booted.engine.trace) {
         App.page.attachTraceBus(booted.engine.trace);
+        AssistantMount.bindBreadcrumbs(booted.engine.trace);
       }
+
+      mountProviderDock({
+        getEngine: () => AssistantMount.engine,
+        onSynced: ({ providerId, model }) => {
+          if (status) {
+            status.textContent = `Connected to ${providerId} (${model}).`;
+          }
+          AssistantMount.greet();
+        },
+      });
+      AssistantMount.bindStarterChips();
 
       const needsKey = AssistantMount.needsKey(booted.engine);
       if (status) {
@@ -59,6 +72,48 @@ export class AssistantMount {
       }
       console.error("ArbiterMesh assistant boot failed", err);
       return null;
+    }
+  }
+
+  static bindBreadcrumbs(trace) {
+    const bar = document.querySelector("#agent-breadcrumbs");
+    if (!bar) return;
+    const crumbs = [
+      { id: "deal_coordinator", el: bar.children[0] },
+      { id: "catalog_scout", el: bar.children[2] },
+      { id: "terms_auditor", el: bar.children[4] },
+      { id: "settlement_clerk", el: bar.children[6] },
+    ];
+    trace.addEventListener("event", (event) => {
+      const ev = event.detail;
+      if (ev.kind === "agent" && ev.phase === "start" && ev.agent) {
+        for (const c of crumbs) {
+          c.el?.classList.toggle("active", c.id === ev.agent);
+        }
+      } else if (ev.kind === "run" && ev.phase === "end") {
+        for (const c of crumbs) {
+          c.el?.classList.toggle("active", c.id === "deal_coordinator");
+        }
+      }
+    });
+  }
+
+  static bindStarterChips() {
+    for (const id of ["chip-deal", "chip-provenance", "chip-refusal"]) {
+      const btn = document.querySelector(`#${id}`);
+      btn?.addEventListener("click", () => {
+        const prompt = btn.getAttribute("data-prompt") || "";
+        const input = document.querySelector("#ns-input");
+        const send = document.querySelector("#ns-send");
+        if (!input || !prompt) return;
+        input.value = prompt;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        if (send && !send.disabled) {
+          send.click();
+        } else {
+          input.focus();
+        }
+      });
     }
   }
 
@@ -88,6 +143,7 @@ export class AssistantMount {
         ["Bundle", offer.title],
         ["Settled Price", formatUsd(offer.settledPriceCents)],
         ["Savings vs Ask", offer.savingsDisplay],
+        ["Private Ceiling", "Protected in sly_data (never sent to LLM or peer)"],
         ["Delivery SLA", `${offer.deliveryDays} days`],
         ["Attribution", offer.license],
       ],

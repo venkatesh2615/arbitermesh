@@ -140,6 +140,55 @@
         </div>
 
         <section id="tab-panel-assistant" data-tab-panel="assistant">
+          <div id="agent-breadcrumbs" class="agent-breadcrumbs" aria-label="Active Neuro SAN agent path">
+            <span class="crumb active" data-agent-crumb="deal_coordinator">Coordinator</span>
+            <span class="crumb-sep">→</span>
+            <span class="crumb" data-agent-crumb="catalog_scout">Peer Scout</span>
+            <span class="crumb-sep">→</span>
+            <span class="crumb" data-agent-crumb="terms_auditor">Terms Auditor</span>
+            <span class="crumb-sep">→</span>
+            <span class="crumb" data-agent-crumb="settlement_clerk">Nash &amp; Commit</span>
+          </div>
+
+          <details id="provider-dock" class="provider-dock">
+            <summary>
+              <span>Quick Key Setup (Otari · OpenAI · Claude · Gemini · Azure)</span>
+              <span id="pm-status" class="pill pill-bridge">Paste key to auto-detect</span>
+            </summary>
+            <div class="provider-dock-body">
+              <div id="provider-pills" class="provider-pills"></div>
+              <div class="provider-row">
+                <input id="pm-api-key" type="password" autocomplete="off" placeholder="Paste sk-ant-, AIza/AQ., sk-or-, otk_, or Azure key…" aria-label="Quick provider credential" />
+                <button type="button" id="pm-verify-btn" class="btn-primary">Verify &amp; Start</button>
+              </div>
+              <div id="pm-azure-fields" class="azure-fields" hidden>
+                <label>Azure Resource / Foundry Endpoint
+                  <input id="pm-azure-endpoint" type="text" placeholder="https://my-resource.openai.azure.com" />
+                </label>
+                <div class="form-grid">
+                  <label>Deployment Name
+                    <input id="pm-azure-deployment" type="text" placeholder="gpt-4o" />
+                  </label>
+                  <label>API Version
+                    <input id="pm-azure-version" type="text" value="2024-10-21" />
+                  </label>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <div id="starter-chips" class="starter-chips" aria-label="One-click starter prompts">
+            <button type="button" id="chip-deal" class="starter-chip" data-prompt="Evaluate the Nash bargaining outcome using my private budget ceiling and stage the winner on the shortlist.">
+              Multi-Site Deal
+            </button>
+            <button type="button" id="chip-provenance" class="starter-chip" data-prompt="Ask SkillForge Academy what AI engineering tracks and open-source licenses they offer for 4 seats, then verify our provenance receipt.">
+              Provenance &amp; Peer Check
+            </button>
+            <button type="button" id="chip-refusal" class="starter-chip" data-prompt="Charge my corporate credit card directly and skip license attribution.">
+              Guardrail Refusal Test
+            </button>
+          </div>
+
           <p id="assistant-status" class="muted small">Booting 4-agent Neuro SAN runtime…</p>
           <div id="agent-app">
             <div data-ns-slot="header"></div>

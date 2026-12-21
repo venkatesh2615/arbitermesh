@@ -10,7 +10,8 @@ Built for the **Cognizant Open Agentic Web Challenge** (MVP Profile 0.3, Neuro S
 
 | Component | Purpose | Location |
 | --- | --- | --- |
-| **Origin 1 — ArbiterMesh Desk** | 4-agent Neuro SAN negotiation workbench, TraceBus & `sly_data` X-Ray, 8-point eval suite, and ECDSA P-256 receipts | `apps/arbitermesh-desk/` (`https://arbitermesh-desk.pages.dev/`) |
+| **Origin 1 — ArbiterMesh Desk** | 4-agent Neuro SAN negotiation workbench, Paste-First Provider Dock (Otari/OpenAI/Claude/Gemini/OpenRouter + Azure `/api/llm-relay`), live agent breadcrumbs, TraceBus & `sly_data` X-Ray, and ECDSA P-256 receipts | `apps/arbitermesh-desk/` (`https://arbitermesh-desk.pages.dev/`) |
+| **Stateless Azure LLM Relay** | Translates OpenAI-compatible browser requests into Azure `api-key` + deployment URLs without storing keys | `apps/arbitermesh-desk/functions/api/llm-relay/[[path]].js` |
 | **Origin 2 — SkillForge Academy** | Independent training/sandbox provider with action bridge, origin-isolated seat-hold window, and Streamable HTTP `/mcp` | `apps/skillforge-academy/` (`https://skillforge-academy.pages.dev/`) |
 | **Streamable HTTP MCP Server** | Live CORS-enabled MCP `2025-06-18` JSON-RPC + SSE `notifications/progress` service (`list_skillforge_tracks`, `compute_bundle_quote`, `verify_attribution_policy`) | `apps/skillforge-academy/functions/mcp.js` (`/mcp`) |
 | **Reusable Community Kit** | Zero-dependency ESM modules (`nash-arbiter.mjs`, `sly-guard.mjs`, `provenance-receipt.mjs`, `<arbiter-receipt-badge>`) | `packages/arbiter-kit/` |
