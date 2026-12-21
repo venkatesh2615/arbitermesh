@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "arbitermesh_desk",
+      "front_man": "deal_coordinator",
+      "aliases": [
+        "arbitermesh_desk",
+        "deal_coordinator"
+      ],
+      "url": "arbitermesh_desk"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

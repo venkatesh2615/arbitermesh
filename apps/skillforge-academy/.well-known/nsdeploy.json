@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "skillforge_academy",
+      "front_man": "skillforge_concierge",
+      "aliases": [
+        "skillforge_academy",
+        "skillforge_concierge"
+      ],
+      "url": "skillforge_academy"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

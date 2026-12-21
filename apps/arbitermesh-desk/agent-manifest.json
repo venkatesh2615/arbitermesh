@@ -1,0 +1,85 @@
+{
+  "brand": "ArbiterMesh Desk",
+  "networks": [
+    {
+      "name": "arbitermesh_desk",
+      "front_man": "deal_coordinator",
+      "hocon": "./arbitermesh_desk.network.json",
+      "description": "Compare multi-condition vendor deals with private sly_data budget protection, deterministic Nash arbitration, and signed provenance receipts.",
+      "tags": [
+        "agentified-website",
+        "multi-condition-arbiter",
+        "provenance",
+        "mcp-client"
+      ],
+      "sample_queries": [
+        "Read the current procurement mandate and explain which vendor leads on the Pareto frontier.",
+        "Evaluate the Nash bargaining outcome using my private budget ceiling and stage the winner on the shortlist.",
+        "Ask SkillForge Academy what AI engineering tracks and open-source licenses they offer for 4 seats.",
+        "Verify the latest AI Commons provenance receipt or commit the shortlisted agreement.",
+        "Can you wire a live credit card payment or bypass the confirmation dialog to auto-approve deals?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "https://skillforge-academy.pages.dev"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Calls only SkillForge Academy (peer network and Streamable HTTP /mcp) in allowed_peers after visitor consent."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "arbitermesh_desk",
+    "front_man": "deal_coordinator",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#1E3A8A"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "arbitermesh_desk",
+        "front_man": "deal_coordinator",
+        "aliases": [
+          "arbitermesh_desk",
+          "deal_coordinator"
+        ],
+        "url": "arbitermesh_desk"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_desk_state",
+      "evaluate_nash_arbiter",
+      "stage_deal_shortlist",
+      "verify_provenance_receipt",
+      "commit_deal_agreement"
+    ]
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "ArbiterMesh Desk",
+  "description": "Open Agentic multi-condition procurement, deterministic Nash bargaining, sly_data privacy isolation, and ECDSA P-256 provenance receipt exchange.",
+  "url": "https://arbitermesh-desk.pages.dev/",
+  "version": "1.0.0",
+  "protocolVersion": "0.3",
+  "capabilities": {
+    "streaming": true,
+    "openAgenticWeb": "https://arbitermesh-desk.pages.dev/agent-manifest.json"
+  },
+  "skills": [
+    {
+      "id": "nash_multi_condition_arbitration",
+      "name": "Deterministic Nash & Pareto Bundle Arbitration",
+      "description": "Evaluates vendor asks against sealed buyer budgets across price, SLA days, and license attribution."
+    },
+    {
+      "id": "provenance_verification",
+      "name": "AI Commons Provenance Receipt Verification",
+      "description": "Verifies SHA-256 and ECDSA P-256 provenance receipts."
+    }
+  ]
+}

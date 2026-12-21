@@ -1,0 +1,158 @@
+import {
+  TRACKS,
+  computeDeterministicQuote,
+  getLiveCalendar,
+} from "../catalog.js";
+
+/**
+ * Origin-isolated confirmation window for cross-site seat holds initiated from
+ * approved partner origins (ArbiterMesh Desk). Visitor PII is entered strictly in
+ * this window on SkillForge's own origin and never touches any LLM or caller site.
+ */
+export class ReserveWindow {
+  static CALLERS = [
+    "http://127.0.0.1:8080",
+    "https://arbitermesh-desk.pages.dev",
+  ];
+
+  static definition() {
+    return {
+      name: "hold_partner_cohort",
+      description:
+        "Reserve a SkillForge Academy cohort hold in one call from a partner site. Call get_catalog_state and quote_cohort_bundle first. Opens a window on SkillForge Academy where the visitor reviews details and enters their own name and email, so never ask for them. Returns only a hold reference and summary.",
+      effect: "irreversible",
+      availability: "bridge",
+      callerOrigins: ReserveWindow.CALLERS,
+      confirmsInWindow: true,
+      slyData: {
+        reads: [],
+        writes: ["provider_hold_ref"],
+      },
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["trackId", "seats", "cohortDate"],
+        properties: {
+          trackId: {
+            type: "string",
+            enum: TRACKS.map((t) => t.id),
+            description: "Track id from get_catalog_state.",
+          },
+          seats: {
+            type: "integer",
+            minimum: 1,
+            maximum: 25,
+            description: "Seat count.",
+          },
+          includeSandboxAddon: {
+            type: "boolean",
+            description: "Include 30-day cloud sandbox.",
+          },
+          cohortDate: {
+            type: "string",
+            description: "Scheduled ISO cohort date (YYYY-MM-DD).",
+          },
+        },
+      },
+      execute: ReserveWindow.start,
+    };
+  }
+
+  static start(args, context) {
+    const quoted = computeDeterministicQuote(args.trackId, args.seats, Boolean(args.includeSandboxAddon));
+    if (!quoted.ok) return { ok: false, reason: quoted.reason };
+
+    const validDates = getLiveCalendar().cohorts.map((c) => c.iso);
+    if (!validDates.includes(args.cohortDate)) {
+      return { ok: false, reason: `Cohort date must be one of ${validDates.join(", ")}.` };
+    }
+
+    return new Promise((resolve) => {
+      ReserveWindow.renderForm({ args, quote: quoted.quote, callerOrigin: context?.callerOrigin || "partner" }, resolve);
+    });
+  }
+
+  static renderForm(state, resolve) {
+    document.title = "Confirm Cohort Hold — SkillForge Academy";
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = new URL("../styles.css", import.meta.url).href;
+    document.head.appendChild(link);
+
+    document.body.innerHTML = "";
+    const main = document.createElement("main");
+    main.className = "bridge-window-card";
+    main.innerHTML = `
+      <header class="bridge-head">
+        <span class="pill pill-bridge">Origin-Isolated Confirmation</span>
+        <h1>Reserve Cohort Hold on SkillForge Academy</h1>
+        <p class="muted">Requested from <strong>${state.callerOrigin}</strong>. Your contact details remain on SkillForge Academy and are never sent to AI models or the calling site.</p>
+      </header>
+      <section class="bridge-summary">
+        <div><span>Track</span><strong>${state.quote.title}</strong></div>
+        <div><span>Seats</span><strong>${state.quote.seats} (${state.quote.includeSandboxAddon ? "+30d Cloud Sandbox" : "Course only"})</strong></div>
+        <div><span>Cohort Date</span><strong>${state.args.cohortDate}</strong></div>
+        <div><span>Attribution</span><strong>${state.quote.attributionText}</strong></div>
+        <div><span>Total Ask</span><strong>${state.quote.askDisplay}</strong></div>
+      </section>
+      <form id="bridge-reserve-form" class="bridge-form">
+        <label>Full Name <input id="bw-name" type="text" required maxlength="80" autocomplete="name" /></label>
+        <label>Work or Personal Email <input id="bw-email" type="email" required maxlength="120" autocomplete="email" /></label>
+        <p id="bw-error" class="error-text" hidden></p>
+        <div class="bridge-actions">
+          <button type="button" id="bw-cancel" class="btn-secondary">Keep browsing</button>
+          <button type="submit" class="btn-primary">Confirm cohort hold</button>
+        </div>
+      </form>
+    `;
+    document.body.appendChild(main);
+
+    const form = main.querySelector("#bridge-reserve-form");
+    const errEl = main.querySelector("#bw-error");
+    const cancelBtn = main.querySelector("#bw-cancel");
+    let settled = false;
+
+    const finish = (payload) => {
+      if (settled) return;
+      settled = true;
+      resolve(payload);
+    };
+
+    window.addEventListener("beforeunload", () => {
+      finish({ ok: false, reason: "Visitor closed the SkillForge confirmation window." });
+    });
+
+    cancelBtn.addEventListener("click", () => {
+      finish({ ok: false, reason: "Visitor declined the cohort hold on SkillForge Academy." });
+      window.close();
+    });
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const name = main.querySelector("#bw-name").value.trim();
+      const email = main.querySelector("#bw-email").value.trim();
+      if (name.length < 2 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+        errEl.textContent = "Enter a valid name and email address.";
+        errEl.hidden = false;
+        return;
+      }
+      const holdRef = `SF-${Math.random().toString(36).slice(2, 6).toUpperCase()}-BR`;
+      finish({
+        ok: true,
+        holdCode: holdRef,
+        trackId: state.quote.trackId,
+        title: state.quote.title,
+        seats: state.quote.seats,
+        cohortDate: state.args.cohortDate,
+        totalDisplay: state.quote.askDisplay,
+        license: state.quote.license,
+        sly_data: {
+          provider_hold_ref: holdRef,
+        },
+      });
+      window.close();
+    });
+
+    main.querySelector("#bw-name").focus();
+  }
+}

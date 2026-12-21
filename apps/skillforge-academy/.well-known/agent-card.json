@@ -1,0 +1,24 @@
+{
+  "name": "SkillForge Academy",
+  "description": "Independent AI engineering cohort, cloud sandbox, and open-license training provider publishing live quotes, Streamable HTTP MCP 2025-06-18 tools, and cross-origin seat reservations.",
+  "url": "https://skillforge-academy.pages.dev/",
+  "version": "1.0.0",
+  "protocolVersion": "0.3",
+  "capabilities": {
+    "streaming": true,
+    "mcp": "https://skillforge-academy.pages.dev/mcp",
+    "openAgenticWeb": "https://skillforge-academy.pages.dev/agent-manifest.json"
+  },
+  "skills": [
+    {
+      "id": "catalog_quote",
+      "name": "Cohort & Bundle Quoting",
+      "description": "Deterministic multi-seat pricing, floor rules, and cohort schedules."
+    },
+    {
+      "id": "seat_reservation",
+      "name": "Human-Confirmed Seat Hold",
+      "description": "Origin-isolated seat reservation confirmed directly in SkillForge Academy's window."
+    }
+  ]
+}

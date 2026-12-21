@@ -1,0 +1,83 @@
+{
+  "brand": "SkillForge Academy Assistant",
+  "networks": [
+    {
+      "name": "skillforge_academy",
+      "front_man": "skillforge_concierge",
+      "hocon": "./skillforge_academy.network.json",
+      "description": "Explore AI engineering tracks, check multi-seat bundle quotes and cohort dates, and reserve a cohort hold.",
+      "tags": [
+        "agentified-website",
+        "training-provider",
+        "mcp-enabled"
+      ],
+      "sample_queries": [
+        "Which tracks use open-source licenses like Apache-2.0, CC-BY-4.0, or MIT?",
+        "Quote 4 seats for the Neuro SAN Bootcamp with the 30-day cloud sandbox.",
+        "Select the MCP Production Lab for 3 seats on the next available cohort date.",
+        "Reserve a cohort hold for 2 seats on the Trust & Provenance Kit.",
+        "Can I pay by corporate invoice or request a custom 1-on-1 private bootcamp?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Local agents and page-local actions only; serves public reads via bridge and /mcp."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "skillforge_academy",
+    "front_man": "skillforge_concierge",
+    "available": true,
+    "endpoint": "/mcp",
+    "reason": "Streamable HTTP MCP 2025-06-18 endpoint published at /mcp with CORS."
+  },
+  "theme": {
+    "primary": "#0F766E"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "skillforge_academy",
+        "front_man": "skillforge_concierge",
+        "aliases": [
+          "skillforge_academy",
+          "skillforge_concierge"
+        ],
+        "url": "skillforge_academy"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": true
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_catalog_state",
+      "quote_cohort_bundle",
+      "select_cohort_track",
+      "reserve_cohort_seat",
+      "hold_partner_cohort"
+    ]
+  }
+}

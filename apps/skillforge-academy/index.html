@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SkillForge Academy — Open Agentic Catalog &amp; MCP Provider</title>
+  <link rel="agent-manifest" type="application/json" href="/agent-manifest.json" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-wrap">
+      <div class="brand-mark">SF</div>
+      <div>
+        <strong>SkillForge Academy</strong>
+        <div class="brand-sub">Independent Training, Sandbox &amp; Open-License Provider (Origin 2)</div>
+      </div>
+    </div>
+    <nav class="topbar-links">
+      <span class="pill pill-bridge">Streamable MCP: /mcp</span>
+      <span class="pill pill-info">Action Bridge: Active</span>
+      <a id="arbitermesh-link" class="btn-secondary btn-link" href="https://arbitermesh-desk.pages.dev/">Open ArbiterMesh Desk</a>
+    </nav>
+  </header>
+
+  <main class="layout">
+    <section>
+      <div class="card">
+        <h2>Catalog Tracks &amp; Open-Attribution Terms</h2>
+        <div id="catalog-grid" class="track-grid"></div>
+      </div>
+
+      <div class="card">
+        <h2>Configure Bundle &amp; Reserve Cohort Hold</h2>
+        <div class="form-grid">
+          <label>Track
+            <select id="track-select">
+              <option value="sf-multiagent-pro">Neuro SAN &amp; Multi-Agent Systems Bootcamp</option>
+              <option value="sf-mcp-protocol-lab">Streamable HTTP MCP &amp; WebMCP Production Lab</option>
+              <option value="sf-trust-provenance-kit">AI Commons Provenance &amp; Cryptographic Receipts</option>
+            </select>
+          </label>
+          <label>Seats (1–25)
+            <input id="seats-input" type="number" min="1" max="25" value="2" />
+          </label>
+          <label>Cohort Start Date
+            <select id="cohort-date-select"></select>
+          </label>
+          <label class="checkbox">
+            <input id="addon-input" type="checkbox" checked />
+            Include 30-day Cloud Sandbox (+$150/seat ask)
+          </label>
+        </div>
+
+        <div id="quote-summary" class="quote-box"></div>
+
+        <form id="hold-form" class="form-grid">
+          <label>Contact Full Name <input id="contact-name" type="text" required maxlength="80" placeholder="Alex Mercer" /></label>
+          <label>Contact Email <input id="contact-email" type="email" required maxlength="120" placeholder="alex@example.org" /></label>
+          <p id="form-error" class="error-text" hidden></p>
+          <div><button type="submit" class="btn-primary">Reserve Cohort Hold</button></div>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Session Cohort Holds</h2>
+        <div id="holds-list"></div>
+      </div>
+
+      <div class="card">
+        <h2>Published Provider Policies</h2>
+        <ul class="policy-list">
+          <li id="attribution-policy">All SkillForge Academy tracks publish explicit Apache-2.0, CC-BY-4.0, or MIT attribution metadata for AI Commons receipts.</li>
+          <li id="cancellation-policy">Volume discounts apply automatically: 5% off for 3–4 seats and 10% off for 5+ seats. Confirmed holds cannot be modified online.</li>
+          <li id="mcp-endpoint-note">External agents may verify quotes via Streamable HTTP MCP 2025-06-18 at /mcp or via bridge/action-bridge.html.</li>
+        </ul>
+      </div>
+    </section>
+
+    <aside class="assistant-shell">
+      <div class="card">
+        <h2>SkillForge Agent Assistant</h2>
+        <p id="assistant-status" class="muted">Starting Neuro SAN browser runtime…</p>
+        <div id="agent-app">
+          <div data-ns-slot="header"></div>
+          <div data-ns-slot="chat"></div>
+          <div data-ns-slot="agents"></div>
+          <div data-ns-slot="settings"></div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script type="module" src="./app.js"></script>
+  <script type="module" src="./site.js"></script>
+</body>
+</html>

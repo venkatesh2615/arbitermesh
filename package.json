@@ -1,0 +1,24 @@
+{
+  "name": "arbitermesh",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "ArbiterMesh: Open Agentic Multi-Condition Negotiation, Procurement & Provenance Exchange (MVP Profile 0.3 + Neuro SAN + Streamable HTTP MCP).",
+  "license": "Apache-2.0",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "sync:kit": "node scripts/sync_kit.mjs",
+    "build": "node scripts/build_all.mjs",
+    "check": "node scripts/build_all.mjs --check",
+    "test:kit": "node --test \"packages/arbiter-kit/tests/*.test.mjs\"",
+    "test:skillforge": "node --test \"apps/skillforge-academy/tests/*.test.mjs\"",
+    "test:desk": "node --test \"apps/arbitermesh-desk/tests/*.test.mjs\"",
+    "test": "node scripts/run_tests.mjs",
+    "serve:dual": "node scripts/serve_dual.mjs"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

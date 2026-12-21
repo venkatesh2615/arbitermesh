@@ -1,0 +1,14 @@
+{
+  "name": "@arbitermesh/arbiter-kit",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Zero-dependency deterministic Nash multi-condition arbiter, sly_data egress firewall, ECDSA P-256 provenance receipts, and Web Component badge for the Open Agentic Web.",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./index.mjs",
+    "./nash-arbiter": "./nash-arbiter.mjs",
+    "./sly-guard": "./sly-guard.mjs",
+    "./provenance-receipt": "./provenance-receipt.mjs",
+    "./arbiter-badge": "./arbiter-badge.mjs"
+  }
+}

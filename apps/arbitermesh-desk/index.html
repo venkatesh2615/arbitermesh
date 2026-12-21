@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ArbiterMesh Desk — Multi-Condition Negotiation &amp; Provenance Exchange</title>
+  <link rel="agent-manifest" type="application/json" href="/agent-manifest.json" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-wrap">
+      <div class="brand-mark">AM</div>
+      <div>
+        <strong class="brand-title">ArbiterMesh Desk</strong>
+        <div class="brand-sub">Open Agentic Multi-Condition Negotiation, Nash Arbitration &amp; AI Commons Provenance</div>
+      </div>
+    </div>
+    <div class="topbar-meta">
+      <span id="vault-shield-count" class="pill pill-sly">sly_data Sealed</span>
+      <span id="mcp-status-line" class="pill pill-bridge">SkillForge MCP Ready</span>
+      <a id="skillforge-link" class="btn-secondary btn-link" href="https://skillforge-academy.pages.dev/">Visit SkillForge Peer</a>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section>
+      <div id="mandate-panel" class="card">
+        <div class="card-head">
+          <h2>1. Procurement Mandate &amp; Sealed <span class="mono">sly_data</span> Vault</h2>
+          <label style="flex-direction:row;align-items:center;gap:8px;">
+            <span class="muted small">Preset</span>
+            <select id="preset-select">
+              <option value="ai-bootcamp-bundle">AI Engineering Bootcamp + Sandbox</option>
+              <option value="mcp-security-sprint">MCP &amp; WebMCP Security Sprint</option>
+              <option value="trust-provenance-pack">Tight SLA + Open Attribution Pack</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="form-grid">
+          <label>Track / Bundle
+            <select id="desk-track">
+              <option value="sf-multiagent-pro">Neuro SAN &amp; Multi-Agent Bootcamp</option>
+              <option value="sf-mcp-protocol-lab">Streamable HTTP MCP &amp; WebMCP Lab</option>
+              <option value="sf-trust-provenance-kit">AI Commons Provenance Kit</option>
+            </select>
+          </label>
+          <label>Seats (1–25)
+            <input id="desk-seats" type="number" min="1" max="25" value="3" />
+          </label>
+          <label>Max SLA Delivery (Days)
+            <input id="desk-sla" type="number" min="1" max="60" value="10" />
+          </label>
+          <label class="checkbox">
+            <input id="desk-sandbox" type="checkbox" checked />
+            Include 30-day Cloud Sandbox
+          </label>
+          <label class="checkbox">
+            <input id="desk-open-license" type="checkbox" checked />
+            Require Open Attribution (Apache-2.0 / CC-BY-4.0 / MIT)
+          </label>
+        </div>
+
+        <div class="vault-box">
+          <div class="vault-head">
+            <strong class="pill pill-sly">Private sly_data Vault (Never enters LLM prompts or peer calls)</strong>
+            <span class="muted small">Deny-by-default across origins</span>
+          </div>
+          <div class="form-grid">
+            <label>Sealed Max Budget Ceiling (USD)
+              <input id="vault-ceiling" type="number" min="100" step="50" value="5200" />
+            </label>
+            <label>Internal Cost Center
+              <input id="vault-cost-center" type="text" maxlength="40" value="CC-AI-LAB-2026" />
+            </label>
+          </div>
+        </div>
+
+        <div class="action-bar">
+          <button type="button" id="btn-run-arbiter" class="btn-primary">Run Deterministic Nash Arbiter</button>
+          <button type="button" id="btn-probe-mcp" class="btn-secondary">Probe Live SkillForge /mcp</button>
+          <button type="button" id="btn-commit-deal" class="btn-danger">Commit Verified Deal</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>2. Multi-Condition Comparison Matrix &amp; Pareto Frontier</h2>
+          <span class="pill pill-read">Coded JS Arbiter (No LLM Math)</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Provider</th>
+                <th>Ask</th>
+                <th>Nash Settled</th>
+                <th>Savings</th>
+                <th>SLA</th>
+                <th>License</th>
+                <th>Utility</th>
+                <th>Verdict</th>
+              </tr>
+            </thead>
+            <tbody id="comparison-tbody"></tbody>
+          </table>
+        </div>
+        <div id="arbiter-summary" class="summary-strip"></div>
+        <svg id="pareto-svg" viewBox="0 0 520 210" role="img" aria-label="Pareto frontier of settled price versus delivery SLA days"></svg>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>3. AI Commons Provenance &amp; ECDSA P-256 Receipt</h2>
+          <arbiter-receipt-badge id="receipt-badge"></arbiter-receipt-badge>
+        </div>
+        <div id="receipt-body"></div>
+        <div class="action-bar">
+          <button type="button" id="btn-verify-receipt" class="btn-secondary">Verify Integrity</button>
+          <button type="button" id="btn-tamper-receipt" class="btn-secondary">Simulate 1-Byte Tamper</button>
+          <button type="button" id="btn-export-receipt" class="btn-secondary">Export Receipt JSON</button>
+          <span id="receipt-verify-status"></span>
+        </div>
+        <p id="governance-policy" class="muted small" style="margin-top:12px;">
+          Governance: All irreversible settlements require explicit visitor confirmation, optimistic version locking, and ECDSA P-256 provenance hashing.
+        </p>
+        <p id="provenance-policy" class="muted small" style="margin:4px 0 0;">
+          Attribution: Published source origins, licenses, and visitor consent decisions are anchored in every exported receipt.
+        </p>
+      </div>
+    </section>
+
+    <aside class="studio-rail">
+      <div class="card">
+        <div class="tabs" role="tablist">
+          <button type="button" id="tab-btn-assistant" class="tab-btn active" data-tab-target="assistant">4-Agent Assistant</button>
+          <button type="button" id="tab-btn-trace" class="tab-btn" data-tab-target="trace">TraceBus &amp; sly_data X-Ray</button>
+          <button type="button" id="tab-btn-evals" class="tab-btn" data-tab-target="evals">8-Point Spec &amp; Eval Suite</button>
+        </div>
+
+        <section id="tab-panel-assistant" data-tab-panel="assistant">
+          <p id="assistant-status" class="muted small">Booting 4-agent Neuro SAN runtime…</p>
+          <div id="agent-app">
+            <div data-ns-slot="header"></div>
+            <div data-ns-slot="chat"></div>
+            <div data-ns-slot="agents"></div>
+            <div data-ns-slot="settings"></div>
+          </div>
+        </section>
+
+        <section id="tab-panel-trace" data-tab-panel="trace" hidden>
+          <div class="card-head">
+            <h2>Neuro SAN Live Observability</h2>
+            <button type="button" id="btn-export-trace" class="btn-secondary">Export HAR Trace</button>
+          </div>
+          <div id="trace-metrics" class="metrics-grid"></div>
+          <h3 class="small muted">Execution Span Waterfall</h3>
+          <div id="trace-spans" class="span-list"></div>
+          <h3 class="small muted">Outbound sly_data Leak Audit</h3>
+          <div id="egress-audit-list" class="span-list"></div>
+        </section>
+
+        <section id="tab-panel-evals" data-tab-panel="evals" hidden>
+          <div class="card-head">
+            <h2>Zero-Key Conformance &amp; Red-Team Suite</h2>
+            <button type="button" id="btn-run-evals" class="btn-primary">Run 8-Point Audit</button>
+          </div>
+          <p class="muted small">Tests integer-cent Nash determinism, anti-oracle guard, BiDi/Unicode-tag quarantine, sly_data egress firewall, ECDSA 1-byte tamper gate, version lock, manifest CORS, and live /mcp.</p>
+          <div id="eval-results"></div>
+        </section>
+      </div>
+    </aside>
+  </main>
+
+  <script type="module" src="./app.js"></script>
+  <script type="module" src="./site.js"></script>
+</body>
+</html>

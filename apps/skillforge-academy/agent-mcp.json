@@ -1,0 +1,8 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "skillforge_academy",
+  "front_man": "skillforge_concierge",
+  "available": true,
+  "endpoint": "/mcp",
+  "reason": "Streamable HTTP MCP 2025-06-18 endpoint published at /mcp with CORS."
+}
