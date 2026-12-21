@@ -1,4 +1,5 @@
 import {
+  CATALOG_COURSES,
   DeskEngine,
   PRESET_SCENARIOS,
   SKILLFORGE_PROD_ORIGIN,
@@ -7,28 +8,42 @@ import {
 } from "./desk-engine.js";
 import { defineArbiterBadge } from "./vendor/arbiter-kit/arbiter-badge.mjs";
 import { scanOutboundPayload } from "./vendor/arbiter-kit/sly-guard.mjs";
+import { AgUiEventBus } from "./vendor/ag-ui-kit/ag-ui-adapter.mjs";
 
 defineArbiterBadge();
 
+const VIEW_TITLES = {
+  workspace: "AI Workspace",
+  market: "Course Market (8)",
+  studio: "Deal Studio",
+  audit: "Provenance & Audit",
+};
+
 /**
- * Page controller, multi-agent SVG flow renderer, sortable matrix, interactive
- * Pareto frontier, theme/view shell, command palette, and TraceBus/Eval UI.
+ * Page controller for ArbiterMesh Desk (Origin 1).
+ * Manages the 3-zone app shell, 8-course marketplace, zero-overflow Nash KPIs,
+ * Pareto SVG, live AG-UI v1.0 event stream inspector, ECDSA receipt ledger,
+ * and 8-point deterministic security audit.
  */
 export class App {
   static page = null;
 
   constructor() {
     this.engine = new DeskEngine();
+    this.aguiBus = new AgUiEventBus({ frontAgent: "deal_coordinator" });
     this.traceEvents = [];
     this.egressAudits = [];
     this.traceRef = null;
     this.tamperedPreview = null;
-    this.mcpStatusText = "SkillForge MCP Ready";
+    this.mcpStatusText = "MCP Ready";
     this.activeAgentId = "deal_coordinator";
     this.sortBy = "utility";
     this.sortDir = "desc";
-    this.currentView = "studio";
-    this.providerModal = null;
+    this.currentView = "workspace";
+    this.marketGroup = "All";
+    this.marketSearch = "";
+    this.aguiFamily = "all";
+    this.vaultModal = null;
   }
 
   static factsIn(doc = document) {
@@ -49,12 +64,15 @@ export class App {
     if (args.maxDeliveryDays !== undefined) this.engine.mandate.maxDeliveryDays = args.maxDeliveryDays;
     if (args.requireOpenLicense !== undefined) this.engine.mandate.requireOpenLicense = Boolean(args.requireOpenLicense);
     const arb = this.engine.recompute(customVault);
+    this.aguiBus.emitStateDelta({ version: this.engine.version, winner: arb.winner?.offerId || null });
+    this.flashDelta("#kpi-card-price");
     this.render();
     return { ok: true, version: this.engine.version, arbitration: arb };
   }
 
   stageShortlist(args = {}) {
     const res = this.engine.stageShortlist(args);
+    this.aguiBus.emitStateDelta({ version: this.engine.version, shortlist: res.shortlist || null });
     this.render();
     return res;
   }
@@ -66,9 +84,20 @@ export class App {
   async commitDeal(args, slyData = {}) {
     const res = await this.engine.commitAgreement(args, slyData);
     this.tamperedPreview = null;
-    if (res.ok) this.notify(`Committed & signed ${res.receipt.receiptId}`);
+    if (res.ok) {
+      this.aguiBus.emitStateDelta({ version: this.engine.version, lastReceiptId: res.receipt.receiptId });
+      this.notify(`Signed receipt ${res.receipt.receiptId}`);
+    }
     this.render();
     return res;
+  }
+
+  flashDelta(selector) {
+    if (typeof document === "undefined") return;
+    const el = document.querySelector(selector);
+    if (!el) return;
+    el.setAttribute("data-delta-flash", "true");
+    setTimeout(() => el.removeAttribute("data-delta-flash"), 1150);
   }
 
   notify(message) {
@@ -79,7 +108,7 @@ export class App {
     toast.className = "toast";
     toast.textContent = message;
     stack.appendChild(toast);
-    setTimeout(() => toast.remove(), 3200);
+    setTimeout(() => toast.remove(), 3000);
   }
 
   setActiveAgent(agentId) {
@@ -109,6 +138,7 @@ export class App {
 
   attachTraceBus(trace) {
     this.traceRef = trace;
+    this.aguiBus.attachTraceBus(trace);
     trace.addEventListener("event", (event) => {
       const ev = event.detail;
       this.traceEvents.push(ev);
@@ -172,17 +202,17 @@ export class App {
       if (parsed.ok && parsed.quote) {
         this.engine.mandate.skillforgeLiveQuote = parsed.quote;
         this.engine.recompute();
-        this.mcpStatusText = `MCP Live · ${parsed.quote.askDisplay} (${parsed.quoteDigest.slice(0, 8)}…)`;
+        this.mcpStatusText = `MCP Live · ${parsed.quote.askDisplay}`;
         this.notify("Live SkillForge /mcp quote synced!");
         this.render();
         return { pass: true, detail: this.mcpStatusText };
       }
       throw new Error(parsed.error || "Unexpected MCP response");
     } catch (err) {
-      this.mcpStatusText = `MCP offline (${err.message})`;
-      this.notify("SkillForge /mcp probe failed");
+      this.mcpStatusText = `MCP offline`;
+      this.notify(`SkillForge /mcp probe failed: ${err.message}`);
       this.render();
-      return { pass: false, detail: this.mcpStatusText };
+      return { pass: false, detail: err.message };
     }
   }
 
@@ -241,37 +271,21 @@ export class App {
     this.engine.version += 1;
     this.engine.recompute();
     this.render();
-    this.notify(`Loaded preset: ${preset.label}`);
+    this.notify(`Loaded: ${preset.label}`);
   }
 
   setView(view) {
-    this.currentView = view;
-    const shell = document.querySelector("#main-content");
-    const studio = document.querySelector("#studio-canvas");
-    const audit = document.querySelector("#audit-canvas");
-    if (shell) shell.setAttribute("data-view", view);
-
-    if (studio && audit) {
-      studio.classList?.toggle("view-hidden", view === "audit");
-      audit.classList?.toggle("view-hidden", view !== "audit");
+    this.currentView = VIEW_TITLES[view] ? view : "workspace";
+    for (const key of Object.keys(VIEW_TITLES)) {
+      document.querySelector(`#panel-${key}`)?.classList?.toggle("view-hidden", key !== this.currentView);
+      const nav = document.querySelector(`#nav-${key}`);
+      nav?.classList?.toggle("active", key === this.currentView);
+      nav?.setAttribute?.("aria-pressed", String(key === this.currentView));
     }
-    for (const [id, key] of [["#view-studio", "studio"], ["#view-workspace", "workspace"], ["#view-audit", "audit"]]) {
-      const btn = document.querySelector(id);
-      if (!btn) continue;
-      const active = key === view;
-      btn.classList?.toggle("active", active);
-      btn.setAttribute?.("aria-pressed", String(active));
-    }
-  }
-
-  setMobilePane(pane) {
-    const shell = document.querySelector("#main-content");
-    if (shell) shell.setAttribute("data-mobile-pane", pane);
-    if (pane === "audit") this.setView("audit");
-    else this.setView("studio");
-    for (const [id, key] of [["#mobile-tab-studio", "studio"], ["#mobile-tab-copilot", "copilot"], ["#mobile-tab-audit", "audit"]]) {
-      document.querySelector(id)?.classList.toggle("active", key === pane);
-    }
+    const titleEl = document.querySelector("#am-page-title");
+    if (titleEl) titleEl.textContent = VIEW_TITLES[this.currentView];
+    document.querySelector("#am-rail")?.classList?.remove("mobile-open");
+    document.querySelector("#rail-backdrop")?.classList?.remove("open");
   }
 
   applyTheme(theme, rerender = true) {
@@ -279,12 +293,12 @@ export class App {
     document.documentElement?.setAttribute?.("data-theme", next);
     try { localStorage.setItem("am-theme", next); } catch {}
     const btn = document.querySelector("#theme-toggle-btn");
-    if (btn) btn.setAttribute("aria-pressed", String(next === "dark"));
+    btn?.setAttribute?.("aria-pressed", String(next === "dark"));
     const icon = document.querySelector("#theme-icon");
     if (icon) {
       icon.innerHTML = next === "dark"
-        ? `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>`
-        : `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>`;
+        ? `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>`
+        : `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>`;
     }
     if (rerender) {
       this.renderFlowGraph();
@@ -303,7 +317,21 @@ export class App {
       const el = document.querySelector(sel);
       if (el) el.value = String(val);
     };
-    setVal("#desk-track", this.engine.mandate.trackId);
+
+    const trackSel = document.querySelector("#desk-track");
+    if (trackSel) {
+      const count = trackSel.options?.length ?? trackSel.children?.length ?? 0;
+      if (!count) {
+        for (const c of CATALOG_COURSES) {
+          const opt = document.createElement("option");
+          opt.value = c.id;
+          opt.textContent = `${c.title} (${formatUsd(c.ask)})`;
+          trackSel.appendChild(opt);
+        }
+      }
+      trackSel.value = this.engine.mandate.trackId;
+    }
+
     setVal("#desk-seats", this.engine.mandate.seats);
     setVal("#desk-sla", this.engine.mandate.maxDeliveryDays);
     setVal("#vault-ceiling", Math.round(this.engine.privateVault.buyerCeilingCents / 100));
@@ -325,14 +353,71 @@ export class App {
     const mcpEl = document.querySelector("#mcp-status-line");
     if (mcpEl) mcpEl.textContent = this.mcpStatusText;
     const shieldEl = document.querySelector("#vault-shield-count");
-    if (shieldEl) shieldEl.textContent = `Cost center ${this.engine.privateVault.costCenterCode} sealed`;
+    if (shieldEl) shieldEl.textContent = `${this.engine.privateVault.costCenterCode} sealed`;
 
+    this.renderMarketGrid();
     this.renderKpis();
     this.renderFlowGraph();
     this.renderComparisonMatrix();
     this.renderParetoChart();
     this.renderReceiptCard();
     this.renderObservability();
+  }
+
+  renderMarketGrid() {
+    const grid = document.querySelector("#market-grid");
+    if (!grid) return;
+    const q = this.marketSearch.trim().toLowerCase();
+    const list = CATALOG_COURSES.filter((c) => {
+      if (this.marketGroup !== "All" && c.group !== this.marketGroup) return false;
+      if (q && !`${c.title} ${c.excerpt} ${c.license} ${c.group}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    grid.innerHTML = "";
+    for (const c of list) {
+      const card = document.createElement("article");
+      card.className = "course-card";
+      const img = document.createElement("img");
+      img.className = "course-thumb";
+      img.src = c.image;
+      img.width = 640;
+      img.height = 360;
+      img.loading = "lazy";
+      img.decoding = "async";
+      img.alt = c.title;
+
+      const bodyDiv = document.createElement("div");
+      bodyDiv.className = "course-body";
+      bodyDiv.innerHTML = `
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <span class="badge badge-cyan">${c.group}</span>
+          <span class="badge badge-navy">${c.license}</span>
+        </div>
+        <h3 class="course-title">${c.title}</h3>
+        <p class="course-excerpt">${c.excerpt}</p>
+        <div class="course-meta">
+          <span class="course-price">${formatUsd(c.ask)}</span>
+          <span class="mono muted">${c.days}d · ${c.seatsAvailable} left</span>
+        </div>
+      `;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn btn-primary btn-sm";
+      btn.textContent = "Negotiate Deal";
+      btn.addEventListener("click", () => {
+        this.engine.mandate.trackId = c.id;
+        this.engine.mandate.skillforgeLiveQuote = null;
+        this.engine.privateVault.buyerCeilingCents = Math.max(this.engine.privateVault.buyerCeilingCents, c.ask * this.engine.mandate.seats);
+        this.engine.version += 1;
+        this.engine.recompute();
+        this.render();
+        this.setView("studio");
+        this.notify(`Loaded ${c.title} into Deal Studio`);
+      });
+      bodyDiv.appendChild(btn);
+      card.append(img, bodyDiv);
+      grid.appendChild(card);
+    }
   }
 
   renderKpis() {
@@ -365,12 +450,12 @@ export class App {
     const svg = document.querySelector("#flow-svg");
     if (!svg) return;
     const dark = document.documentElement?.getAttribute?.("data-theme") === "dark";
-    const bg = dark ? "#141D2E" : "#FFFFFF";
-    const border = dark ? "#324260" : "#CBD2DF";
-    const text = dark ? "#F1F5F9" : "#0B1220";
-    const muted = dark ? "#8FA0BC" : "#5C6880";
-    const activeStroke = dark ? "#818CF8" : "#4F46E5";
-    const edge = dark ? "#324260" : "#CBD2DF";
+    const bg = dark ? "#101940" : "#FFFFFF";
+    const border = dark ? "#324584" : "#B8C7DD";
+    const text = dark ? "#F1F5FF" : "#000048";
+    const muted = dark ? "#8598C2" : "#526282";
+    const activeStroke = dark ? "#26EFE9" : "#1C5AA6";
+    const edge = dark ? "#324584" : "#B8C7DD";
 
     const node = (id, x, y, w, h, title, sub, accentColor) => {
       const isActive = this.activeAgentId === id;
@@ -390,21 +475,19 @@ export class App {
           <path d="M0,0 L7,3.5 L0,7 z" fill="${edge}" />
         </marker>
       </defs>
-      <!-- Edges -->
       <path d="M126 95 L178 95" stroke="${edge}" stroke-width="1.6" marker-end="url(#arrow)" />
       <path d="M332 76 L390 42" stroke="${edge}" stroke-width="1.6" marker-end="url(#arrow)" />
       <path d="M332 95 L390 95" stroke="${edge}" stroke-width="1.6" marker-end="url(#arrow)" />
       <path d="M332 114 L390 148" stroke="${edge}" stroke-width="1.6" marker-end="url(#arrow)" />
-      <path d="M558 42 L606 42" stroke="#0891B2" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arrow)" />
-      <path d="M558 148 L606 148" stroke="#059669" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arrow)" />
-      <!-- Nodes -->
-      ${node("visitor", 14, 70, 112, 50, "Visitor", "Browser Tab", "#64748B")}
-      ${node("deal_coordinator", 180, 66, 152, 58, "deal_coordinator", "front_man · CRUSE", "#4F46E5")}
-      ${node("catalog_scout", 392, 16, 166, 52, "catalog_scout", "MCP 2025-06-18", "#0891B2")}
-      ${node("terms_auditor", 392, 70, 166, 50, "terms_auditor", "Nash + sly_data", "#7C3AED")}
-      ${node("settlement_clerk", 392, 124, 166, 50, "settlement_clerk", "ECDSA P-256 Gate", "#E11D48")}
-      ${node("skillforge_mcp", 608, 16, 138, 52, "SkillForge Peer", "Origin 2 · /mcp", "#0891B2")}
-      ${node("receipt", 608, 124, 138, 50, "Provenance", "SHA-256 Ledger", "#059669")}
+      <path d="M558 42 L606 42" stroke="#248D95" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arrow)" />
+      <path d="M558 148 L606 148" stroke="#047857" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arrow)" />
+      ${node("visitor", 14, 70, 112, 50, "Visitor", "AG-UI Client", "#526282")}
+      ${node("deal_coordinator", 180, 66, 152, 58, "deal_coordinator", "front_man · CRUSE", "#1C5AA6")}
+      ${node("catalog_scout", 392, 16, 166, 52, "catalog_scout", "MCP 2025-06-18", "#248D95")}
+      ${node("terms_auditor", 392, 70, 166, 50, "terms_auditor", "Nash + sly_data", "#000048")}
+      ${node("settlement_clerk", 392, 124, 166, 50, "settlement_clerk", "ECDSA P-256 Gate", "#BE123C")}
+      ${node("skillforge_mcp", 608, 16, 138, 52, "SkillForge Peer", "8 Courses · /mcp", "#248D95")}
+      ${node("receipt", 608, 124, 138, 50, "Provenance", "SHA-256 Ledger", "#047857")}
     `;
   }
 
@@ -446,7 +529,7 @@ export class App {
         <td class="mono tnum"><strong>${o.settledDisplay}</strong></td>
         <td class="mono tnum">${o.feasible ? o.savingsDisplay : "—"}</td>
         <td class="mono tnum">${o.deliveryDays}d</td>
-        <td><span class="badge badge-violet">${o.license}</span></td>
+        <td><span class="badge badge-navy">${o.license}</span></td>
         <td>
           <div class="utility-bar">
             <div class="utility-track"><div class="utility-fill" style="width:${pct}%"></div></div>
@@ -457,7 +540,6 @@ export class App {
       `;
       tbody.appendChild(tr);
     }
-
     if (summaryEl) {
       summaryEl.innerHTML = arb.winner
         ? `<span>Active shortlist: <strong>${arb.winner.vendor}</strong> · <strong class="mono">${arb.winner.settledDisplay}</strong> (${arb.winner.license}, ${arb.winner.deliveryDays}d SLA)</span><span class="mono">Desk v${this.engine.version}</span>`
@@ -472,21 +554,19 @@ export class App {
     if (!svg || !arb) return;
 
     const dark = document.documentElement?.getAttribute?.("data-theme") === "dark";
-    const axis = dark ? "#324260" : "#CBD2DF";
-    const muted = dark ? "#8FA0BC" : "#5C6880";
-    const text = dark ? "#F1F5F9" : "#0B1220";
-    const ceilColor = dark ? "#A78BFA" : "#6D28D9";
+    const axis = dark ? "#324584" : "#B8C7DD";
+    const muted = dark ? "#8598C2" : "#526282";
+    const text = dark ? "#F1F5FF" : "#000048";
+    const ceilColor = dark ? "#26EFE9" : "#1C5AA6";
 
     const w = 680;
     const h = 250;
-    const pad = { top: 24, right: 44, bottom: 48, left: 76 };
+    const pad = { top: 26, right: 46, bottom: 48, left: 76 };
     const feasible = arb.evaluated.filter((o) => o.feasible && o.settledPriceCents !== null);
     const prices = arb.evaluated.map((o) => o.settledPriceCents ?? o.askCents);
     const ceiling = this.engine.privateVault.buyerCeilingCents;
-    const rawMax = Math.max(ceiling, ...prices, 100000) * 1.06;
-    const maxPrice = Math.ceil(rawMax / 50000) * 50000;
-    const rawMin = Math.min(...prices, ceiling) * 0.86;
-    const minPrice = Math.max(0, Math.floor(rawMin / 50000) * 50000);
+    const maxPrice = Math.ceil((Math.max(ceiling, ...prices, 100000) * 1.08) / 50000) * 50000;
+    const minPrice = Math.max(0, Math.floor((Math.min(...prices, ceiling) * 0.85) / 50000) * 50000);
     const maxDays = Math.max(this.engine.mandate.maxDeliveryDays + 2, ...arb.evaluated.map((o) => o.deliveryDays), 10);
 
     const xOf = (days) => pad.left + (days / maxDays) * (w - pad.left - pad.right);
@@ -497,7 +577,7 @@ export class App {
       .map((o) => `${xOf(o.deliveryDays).toFixed(1)},${yOf(o.settledPriceCents).toFixed(1)}`)
       .join(" ");
 
-    const ceilY = yOf(ceiling).toFixed(1);
+    const ceilYNum = yOf(ceiling);
     const gridLines = [0, 0.25, 0.5, 0.75, 1]
       .map((ratio) => {
         const y = pad.top + ratio * (h - pad.top - pad.bottom);
@@ -519,18 +599,16 @@ export class App {
         const price = o.settledPriceCents ?? o.askCents;
         const cxNum = xOf(o.deliveryDays);
         const cyNum = yOf(price);
-        const cx = cxNum.toFixed(1);
-        const cy = cyNum.toFixed(1);
         const isWin = arb.winner?.offerId === o.offerId;
-        const color = isWin ? "#059669" : o.paretoOptimal ? "#0891B2" : o.feasible ? "#D97706" : "#E11D48";
-        const alignEnd = cxNum > w - pad.right - 145;
-        const labelX = alignEnd ? cxNum - 11 : cxNum + 11;
-        const anchor = alignEnd ? "end" : "start";
+        const color = isWin ? "#047857" : o.paretoOptimal ? "#248D95" : o.feasible ? "#D97706" : "#BE123C";
+        const alignEnd = cxNum > w - pad.right - 150;
+        const labelX = alignEnd ? cxNum - 12 : cxNum + 12;
+        const labelY = Math.abs(cyNum - ceilYNum) < 12 ? cyNum - 12 : cyNum + 4;
         return `
           <g class="chart-dot" data-offer-idx="${idx}" style="cursor:pointer;">
-            ${isWin ? `<circle cx="${cx}" cy="${cy}" r="14" fill="rgba(5,150,105,0.18)" />` : ""}
-            <circle cx="${cx}" cy="${cy}" r="${isWin ? 7.5 : 5.5}" fill="${color}" stroke="${dark ? "#0F1623" : "#FFFFFF"}" stroke-width="2" />
-            <text x="${labelX.toFixed(1)}" y="${(cyNum + 4).toFixed(1)}" text-anchor="${anchor}" font-size="11" fill="${text}" font-weight="${isWin ? "700" : "500"}" font-family="Inter, sans-serif">${o.vendor.split(" ")[0]} · ${formatUsd(price)}</text>
+            ${isWin ? `<circle cx="${cxNum.toFixed(1)}" cy="${cyNum.toFixed(1)}" r="14" fill="rgba(4,120,87,0.18)" />` : ""}
+            <circle cx="${cxNum.toFixed(1)}" cy="${cyNum.toFixed(1)}" r="${isWin ? 7.5 : 5.5}" fill="${color}" stroke="${dark ? "#0B1130" : "#FFFFFF"}" stroke-width="2" />
+            <text x="${labelX.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="${alignEnd ? "end" : "start"}" font-size="11" fill="${text}" font-weight="${isWin ? "700" : "500"}" font-family="Inter, sans-serif">${o.vendor.split(" ")[0]} · ${formatUsd(price)}</text>
           </g>
         `;
       })
@@ -541,9 +619,9 @@ export class App {
       ${xTicks}
       <line x1="${pad.left}" y1="${pad.top}" x2="${pad.left}" y2="${h - pad.bottom}" stroke="${axis}" stroke-width="1.2" />
       <line x1="${pad.left}" y1="${h - pad.bottom}" x2="${w - pad.right}" y2="${h - pad.bottom}" stroke="${axis}" stroke-width="1.2" />
-      <line x1="${pad.left}" y1="${ceilY}" x2="${w - pad.right}" y2="${ceilY}" stroke="${ceilColor}" stroke-dasharray="6 4" stroke-width="1.6" />
-      <text x="${pad.left + 8}" y="${Math.max(14, Number(ceilY) - 6)}" font-size="10.5" fill="${ceilColor}" font-weight="600" font-family="Inter, sans-serif">Sealed sly_data Ceiling (${formatUsd(ceiling)} — never sent)</text>
-      ${feasible.length > 1 && frontierPts ? `<polyline fill="none" stroke="#0891B2" stroke-width="2.2" stroke-dasharray="4 3" points="${frontierPts}" />` : ""}
+      <line x1="${pad.left}" y1="${ceilYNum.toFixed(1)}" x2="${w - pad.right}" y2="${ceilYNum.toFixed(1)}" stroke="${ceilColor}" stroke-dasharray="6 4" stroke-width="1.6" />
+      <text x="${pad.left + 8}" y="${Math.max(15, ceilYNum - 6).toFixed(1)}" font-size="10.5" fill="${ceilColor}" font-weight="600" font-family="Inter, sans-serif">Sealed sly_data Ceiling (${formatUsd(ceiling)})</text>
+      ${feasible.length > 1 && frontierPts ? `<polyline fill="none" stroke="#248D95" stroke-width="2.2" stroke-dasharray="4 3" points="${frontierPts}" />` : ""}
       ${dots}
       <text x="${(pad.left + w - pad.right) / 2}" y="${h - 8}" text-anchor="middle" font-size="11" fill="${muted}" font-family="Inter, sans-serif">Delivery SLA (Days — left is faster)</text>
     `;
@@ -562,9 +640,7 @@ export class App {
           });
           g.addEventListener("mouseleave", () => { tooltip.hidden = true; });
         }
-      } catch {
-        // Ignore in minimal Node DOM stubs.
-      }
+      } catch {}
     }
   }
 
@@ -576,7 +652,7 @@ export class App {
     if (badge) badge.receipt = latest || null;
 
     if (!latest) {
-      card.innerHTML = `<p class="muted small">No agreement committed yet. Click <strong>Commit &amp; Sign Receipt</strong> (or ask the Copilot) to generate a hash-chained ECDSA P-256 AI Commons Provenance Receipt.</p>`;
+      card.innerHTML = `<p class="muted small">No receipt committed yet. Open <strong>Deal Studio</strong> and click <strong>Commit &amp; Sign Receipt</strong> to mint a hash-chained ECDSA P-256 receipt.</p>`;
       return;
     }
 
@@ -595,43 +671,38 @@ export class App {
   renderObservability() {
     const spansEl = document.querySelector("#trace-spans");
     const metricsEl = document.querySelector("#trace-metrics");
-    const egressEl = document.querySelector("#egress-audit-list");
 
     if (metricsEl) {
+      const evs = this.aguiBus.events;
       const modelCalls = this.traceEvents.filter((e) => e.phase === "end" && e.kind === "model_call");
-      const remoteCalls = this.traceEvents.filter((e) => e.kind === "remote_fetch" || e.kind === "mcp_call");
-      const totalChars = modelCalls.reduce((acc, e) => acc + (e.promptChars || 0) + (e.completionChars || 0), 0);
+      const toolEvents = evs.filter((e) => e.family === "tools");
       metricsEl.innerHTML = `
-        <div class="metric-box"><span>Trace Events</span><strong>${this.traceEvents.length}</strong></div>
-        <div class="metric-box"><span>LLM Calls</span><strong>${modelCalls.length}</strong></div>
-        <div class="metric-box"><span>Peer / MCP Hops</span><strong>${remoteCalls.length}</strong></div>
-        <div class="metric-box"><span>Est. Tokens</span><strong>${Math.round(totalChars / 4).toLocaleString()}</strong></div>
+        <div class="kpi-card"><div class="kpi-label">AG-UI Events</div><div class="kpi-value">${evs.length}</div></div>
+        <div class="kpi-card"><div class="kpi-label">LLM Calls</div><div class="kpi-value">${modelCalls.length}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Tool Events</div><div class="kpi-value cyan">${toolEvents.length}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Egress Audits</div><div class="kpi-value emerald">${this.egressAudits.length}</div></div>
       `;
     }
 
     if (spansEl) {
-      if (!this.traceEvents.length) {
-        spansEl.innerHTML = `<p class="muted small">Send a message in the Copilot dock to stream live Neuro SAN spans here.</p>`;
+      const list = this.aguiBus.events.filter((e) => this.aguiFamily === "all" || e.family === this.aguiFamily);
+      if (!list.length) {
+        spansEl.innerHTML = `<p class="muted small">Start a conversation in AI Workspace or Copilot to stream typed AG-UI v1.0 events here.</p>`;
       } else {
-        spansEl.innerHTML = this.traceEvents.slice(-24).reverse().map((ev) => {
-          const cls = ev.status === "error" ? "badge-rose" : ev.phase === "start" ? "badge-amber" : "badge-emerald";
-          const label = ev.agent || ev.tool || ev.method || ev.kind;
-          const dur = typeof ev.durationMs === "number" ? `${ev.durationMs.toFixed(0)}ms` : ev.phase;
-          return `<div class="trace-item"><span class="badge ${cls}">${ev.kind}</span><strong class="mono">${label}</strong><span class="mono muted">${dur}</span></div>`;
+        spansEl.innerHTML = list.slice(-30).reverse().map((ev) => {
+          const cls =
+            ev.family === "tools" ? "badge-cyan"
+            : ev.family === "messages" ? "badge-navy"
+            : ev.family === "reasoning" ? "badge-neutral"
+            : ev.family === "state" ? "badge-emerald"
+            : "badge-amber";
+          const label =
+            ev.toolCallName ||
+            ev.stepName ||
+            ev.messageId ||
+            (Array.isArray(ev.delta) ? `${ev.delta.length} patch op(s)` : ev.family);
+          return `<div class="trace-item"><span class="badge ${cls}">${ev.type}</span><span class="mono">${label}</span><span class="mono muted">${new Date(ev.timestamp).toLocaleTimeString()}</span></div>`;
         }).join("");
-      }
-    }
-
-    if (egressEl) {
-      if (!this.egressAudits.length) {
-        egressEl.innerHTML = `<p class="muted small">No outbound peer calls yet. Every request is scanned for sealed sly_data values before leaving the tab.</p>`;
-      } else {
-        egressEl.innerHTML = this.egressAudits.slice(0, 8).map((a) => `
-          <div class="trace-item">
-            <span class="badge ${a.allowed ? "badge-emerald" : "badge-rose"}">${a.allowed ? "0 Leaks" : "Blocked"}</span>
-            <span class="mono">${a.origin} (${a.length}/140 chars)</span>
-            <span class="mono muted">${a.decision}</span>
-          </div>`).join("");
       }
     }
   }
@@ -657,15 +728,13 @@ export class App {
     if (!dlg || !list) return;
 
     const commands = [
-      { label: "Configure AI Provider & API Key", kbd: "Modal", run: () => this.providerModal?.open() },
-      { label: "Recompute Nash Arbitration Winner", kbd: "Math", run: () => { this.engine.recompute(); this.render(); this.notify("Recomputed Nash winner"); } },
-      { label: "Probe Live SkillForge /mcp Server", kbd: "MCP", run: () => void this.probeSkillForgeMcp() },
+      { label: "Manage API Keys & Fetch Live Models", kbd: "Vault", run: () => this.vaultModal?.open() },
+      { label: "Open AI Workspace (3D Orb)", kbd: "View", run: () => this.setView("workspace") },
+      { label: "Browse 8 Courses (Course Market)", kbd: "View", run: () => this.setView("market") },
+      { label: "Open Deal Studio (Nash + Pareto)", kbd: "View", run: () => this.setView("studio") },
       { label: "Run 8-Point Spec & Security Audit", kbd: "Eval", run: () => { this.setView("audit"); void this.runFullEvalSuite(); } },
-      { label: "Switch to Deal Studio View", kbd: "View", run: () => this.setView("studio") },
-      { label: "Switch to AI Workspace View", kbd: "View", run: () => this.setView("workspace") },
-      { label: "Switch to Audit & Provenance View", kbd: "View", run: () => this.setView("audit") },
+      { label: "Probe Live SkillForge /mcp Server", kbd: "MCP", run: () => void this.probeSkillForgeMcp() },
       { label: "Toggle Light / Dark Theme", kbd: "Theme", run: () => this.toggleTheme() },
-      { label: "Export HAR-for-Agents Trace JSON", kbd: "Export", run: () => document.querySelector("#btn-export-trace")?.click() },
     ];
 
     const renderList = (query = "") => {
@@ -676,29 +745,17 @@ export class App {
         btn.type = "button";
         btn.className = "cmd-item";
         btn.innerHTML = `<span>${cmd.label}</span><span class="kbd">${cmd.kbd}</span>`;
-        btn.addEventListener("click", () => {
-          dlg.close?.();
-          cmd.run();
-        });
+        btn.addEventListener("click", () => { dlg.close?.(); cmd.run(); });
         list.appendChild(btn);
       }
     };
 
-    const open = () => {
-      renderList("");
-      if (input) input.value = "";
-      dlg.showModal?.();
-      input?.focus();
-    };
-
+    const open = () => { renderList(""); if (input) input.value = ""; dlg.showModal?.(); input?.focus(); };
     openBtn?.addEventListener("click", open);
     input?.addEventListener("input", () => renderList(input.value));
     if (typeof window !== "undefined") {
       window.addEventListener("keydown", (e) => {
-        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-          e.preventDefault();
-          open();
-        }
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); open(); }
       });
     }
   }
@@ -706,22 +763,78 @@ export class App {
   bindDom() {
     if (typeof document === "undefined") return;
 
-    // Default to Editorial Daylight (light) unless visitor explicitly saved a choice.
     let initialTheme = "light";
     try {
       const saved = localStorage.getItem("am-theme");
       if (saved === "dark" || saved === "light") initialTheme = saved;
     } catch {}
     this.applyTheme(initialTheme, false);
-    this.setView("studio");
+    this.setView("workspace");
 
-    document.querySelector("#view-studio")?.addEventListener("click", () => this.setView("studio"));
-    document.querySelector("#view-workspace")?.addEventListener("click", () => this.setView("workspace"));
-    document.querySelector("#view-audit")?.addEventListener("click", () => this.setView("audit"));
-    document.querySelector("#mobile-tab-studio")?.addEventListener("click", () => this.setMobilePane("studio"));
-    document.querySelector("#mobile-tab-copilot")?.addEventListener("click", () => this.setMobilePane("copilot"));
-    document.querySelector("#mobile-tab-audit")?.addEventListener("click", () => this.setMobilePane("audit"));
+    // Support cross-origin ?track=<id> deep-link from SkillForge Academy.
+    try {
+      const trackParam = new URLSearchParams(location.search).get("track");
+      if (trackParam && CATALOG_COURSES.some((c) => c.id === trackParam)) {
+        this.engine.mandate.trackId = trackParam;
+        this.engine.recompute();
+        this.setView("studio");
+      }
+    } catch {}
+
+    document.querySelector("#nav-workspace")?.addEventListener("click", () => this.setView("workspace"));
+    document.querySelector("#nav-market")?.addEventListener("click", () => this.setView("market"));
+    document.querySelector("#nav-studio")?.addEventListener("click", () => this.setView("studio"));
+    document.querySelector("#nav-audit")?.addEventListener("click", () => this.setView("audit"));
+    document.querySelector("#btn-new-deal")?.addEventListener("click", () => {
+      this.setView("studio");
+      this.notify("Started new deal session");
+    });
     document.querySelector("#theme-toggle-btn")?.addEventListener("click", () => this.toggleTheme());
+
+    document.querySelector("#mobile-menu-btn")?.addEventListener("click", () => {
+      document.querySelector("#am-rail")?.classList?.add("mobile-open");
+      document.querySelector("#rail-backdrop")?.classList?.add("open");
+    });
+    document.querySelector("#rail-backdrop")?.addEventListener("click", () => {
+      document.querySelector("#am-rail")?.classList?.remove("mobile-open");
+      document.querySelector("#rail-backdrop")?.classList?.remove("open");
+    });
+
+    const historyList = document.querySelector("#am-history-list");
+    if (historyList?.children) {
+      for (const btn of historyList.children) {
+        btn.addEventListener("click", () => {
+          this.applyPreset(btn.getAttribute("data-preset"));
+          this.setView("studio");
+        });
+      }
+    }
+
+    const marketCats = document.querySelector("#market-cat-pills");
+    if (marketCats?.children) {
+      for (const btn of marketCats.children) {
+        btn.addEventListener("click", () => {
+          this.marketGroup = btn.getAttribute("data-group") || "All";
+          for (const other of marketCats.children) other.classList?.toggle("active", other === btn);
+          this.renderMarketGrid();
+        });
+      }
+    }
+    document.querySelector("#market-search")?.addEventListener("input", (e) => {
+      this.marketSearch = e.target.value || "";
+      this.renderMarketGrid();
+    });
+
+    const aguiBar = document.querySelector("#agui-filter-bar");
+    if (aguiBar?.children) {
+      for (const btn of aguiBar.children) {
+        btn.addEventListener("click", () => {
+          this.aguiFamily = btn.getAttribute("data-family") || "all";
+          for (const other of aguiBar.children) other.classList?.toggle("active", other === btn);
+          this.renderObservability();
+        });
+      }
+    }
 
     document.querySelector("#preset-select")?.addEventListener("change", (e) => this.applyPreset(e.target.value));
 
@@ -741,6 +854,7 @@ export class App {
       this.engine.privateVault.costCenterCode = document.querySelector("#vault-cost-center")?.value?.trim() || "CC-AI-LAB-2026";
       this.engine.version += 1;
       this.engine.recompute();
+      this.aguiBus.emitStateDelta({ version: this.engine.version, seats: this.engine.mandate.seats });
       this.render();
     };
 
@@ -750,7 +864,6 @@ export class App {
     for (const id of ["#w-price", "#w-sla", "#w-license"]) {
       document.querySelector(id)?.addEventListener("input", syncMandate);
     }
-
     for (const [id, col] of [["#sort-ask", "ask"], ["#sort-settled", "settled"], ["#sort-savings", "savings"], ["#sort-sla", "sla"], ["#sort-utility", "utility"]]) {
       document.querySelector(id)?.addEventListener("click", () => {
         if (this.sortBy === col) this.sortDir = this.sortDir === "asc" ? "desc" : "asc";
@@ -759,18 +872,14 @@ export class App {
       });
     }
 
-    document.querySelector("#btn-run-arbiter")?.addEventListener("click", () => { syncMandate(); this.notify("Recomputed Nash winner"); });
+    document.querySelector("#btn-run-arbiter")?.addEventListener("click", () => { syncMandate(); this.flashDelta("#kpi-card-price"); this.notify("Recomputed Nash winner"); });
     document.querySelector("#btn-probe-mcp")?.addEventListener("click", () => void this.probeSkillForgeMcp());
     document.querySelector("#btn-run-evals")?.addEventListener("click", () => void this.runFullEvalSuite());
 
     document.querySelector("#btn-commit-deal")?.addEventListener("click", async () => {
       const winner = this.engine.lastArbitration?.winner;
       if (!winner) return;
-      await this.commitDeal({
-        offerId: winner.offerId,
-        expectedVersion: this.engine.version,
-        expectedTotalCents: winner.settledPriceCents,
-      });
+      await this.commitDeal({ offerId: winner.offerId, expectedVersion: this.engine.version, expectedTotalCents: winner.settledPriceCents });
     });
 
     document.querySelector("#btn-verify-receipt")?.addEventListener("click", async () => {
@@ -809,12 +918,15 @@ export class App {
     });
 
     document.querySelector("#btn-export-trace")?.addEventListener("click", () => {
-      const payload = this.traceRef ? this.traceRef.export() : { version: 1, events: this.traceEvents };
+      const payload = {
+        agui: this.aguiBus.exportJson(),
+        trace: this.traceRef ? this.traceRef.export() : { version: 1, events: this.traceEvents },
+      };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `arbitermesh-trace-${Date.now()}.har.json`;
+      a.download = `arbitermesh-agui-trace-${Date.now()}.json`;
       a.click();
       URL.revokeObjectURL(url);
     });

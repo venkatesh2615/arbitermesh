@@ -13,6 +13,7 @@ function run(cmd, args) {
 
 const suites = [
   ["--test", "packages/arbiter-kit/tests/arbiter-kit.test.mjs"],
+  ["--test", "packages/ag-ui-kit/tests/ag-ui-kit.test.mjs"],
   ["--test", "apps/skillforge-academy/tests/site.test.mjs"],
   ["--test", "apps/arbitermesh-desk/tests/site.test.mjs"],
 ];

@@ -17,6 +17,81 @@ import {
 
 export const SKILLFORGE_PROD_ORIGIN = "https://skillforge-academy.pages.dev";
 
+export const CATALOG_COURSES = Object.freeze([
+  {
+    id: "sf-multiagent-pro",
+    title: "Neuro SAN & Multi-Agent Systems Bootcamp",
+    category: "Cohort + Cloud Sandbox",
+    group: "Multi-Agent",
+    excerpt: "Design flat front-man hierarchies, HOCON agent graphs, sly_data isolation boundaries, and deterministic coded tools.",
+    image: "./assets/courses/01-multiagent-systems.jpg",
+    ask: 180000, floor: 126000, days: 5, seatsAvailable: 14, license: "Apache-2.0",
+  },
+  {
+    id: "sf-mcp-protocol-lab",
+    title: "Streamable HTTP MCP & WebMCP Production Lab",
+    category: "Hands-On Lab + Sandbox",
+    group: "Protocols & MCP",
+    excerpt: "Ship CORS-hardened MCP 2025-06-18 servers, SSE progress streams, and progressive WebMCP browser tool bindings.",
+    image: "./assets/courses/02-mcp-protocol-lab.jpg",
+    ask: 145000, floor: 98000, days: 3, seatsAvailable: 22, license: "CC-BY-4.0",
+  },
+  {
+    id: "sf-trust-provenance-kit",
+    title: "AI Commons Provenance & Cryptographic Receipts",
+    category: "Workshop + Reference Kit",
+    group: "Trust & Security",
+    excerpt: "Anchor every agent answer and source origin with ECDSA P-256 signatures, SHA-256 hash chains, and tamper detection.",
+    image: "./assets/courses/03-trust-provenance.jpg",
+    ask: 115000, floor: 79000, days: 2, seatsAvailable: 30, license: "MIT",
+  },
+  {
+    id: "sf-gemini-agent-studio",
+    title: "Google Gemini Multimodal Tool & Agent Studio",
+    category: "Studio Track + Lab",
+    group: "Multi-Agent",
+    excerpt: "Build fast browser-direct tool-calling agents on Gemini AI Studio keys with dynamic model discovery and streaming.",
+    image: "./assets/courses/04-gemini-agent-studio.jpg",
+    ask: 135000, floor: 94000, days: 3, seatsAvailable: 18, license: "Apache-2.0",
+  },
+  {
+    id: "sf-agui-design-systems",
+    title: "AG-UI, A2UI & Generative Interface Engineering",
+    category: "Cohort + UI Kit",
+    group: "UI & AG-UI",
+    excerpt: "Replace plain text boxes with 31-event AG-UI streams, auto-closing Markdown bubbles, reasoning accordions, and HITL gates.",
+    image: "./assets/courses/05-agui-design-systems.jpg",
+    ask: 155000, floor: 108000, days: 4, seatsAvailable: 16, license: "MIT",
+  },
+  {
+    id: "sf-ai-evals-observability",
+    title: "Agent Observability, TraceBus & Eval Harnesses",
+    category: "Hands-On Lab",
+    group: "Trust & Security",
+    excerpt: "Instrument every model hop, peer call, and latency spike with HAR-for-Agents traces and zero-key regression evals.",
+    image: "./assets/courses/06-ai-evals-observability.jpg",
+    ask: 125000, floor: 86000, days: 2, seatsAvailable: 25, license: "Apache-2.0",
+  },
+  {
+    id: "sf-enterprise-security",
+    title: "Prompt-Injection Defense & Zero-Leak sly_data",
+    category: "Security Intensive",
+    group: "Trust & Security",
+    excerpt: "Harden cross-origin agent bridges against indirect prompt injection, BiDi smuggling, SSRF, and secret exfiltration.",
+    image: "./assets/courses/07-enterprise-security.jpg",
+    ask: 160000, floor: 112000, days: 4, seatsAvailable: 12, license: "CC-BY-4.0",
+  },
+  {
+    id: "sf-agentic-commerce",
+    title: "Deterministic Arbitration & Agentic Deal Markets",
+    category: "Executive Cohort",
+    group: "Protocols & MCP",
+    excerpt: "Implement multi-condition Nash bargaining, Pareto frontier ranking, anti-oracle guards, and optimistic settlement locks.",
+    image: "./assets/courses/08-agentic-commerce.jpg",
+    ask: 170000, floor: 119000, days: 5, seatsAvailable: 15, license: "MIT",
+  },
+]);
+
 export const PRESET_SCENARIOS = Object.freeze([
   {
     id: "ai-bootcamp-bundle",
@@ -41,6 +116,18 @@ export const PRESET_SCENARIOS = Object.freeze([
     buyerCeilingCents: 580000,
     costCenterCode: "CC-SEC-ARCH-04",
     weightsBps: { price: 4000, sla: 4000, license: 2000 },
+  },
+  {
+    id: "gemini-agui-rollout",
+    label: "Gemini + AG-UI Product Team Pack",
+    trackId: "sf-agui-design-systems",
+    seats: 4,
+    includeSandboxAddon: true,
+    maxDeliveryDays: 6,
+    requireOpenLicense: true,
+    buyerCeilingCents: 610000,
+    costCenterCode: "CC-GENUI-2026",
+    weightsBps: { price: 4500, sla: 3500, license: 2000 },
   },
   {
     id: "trust-provenance-pack",
@@ -69,12 +156,7 @@ export function buildCandidateOffers(mandate) {
   const addon = Boolean(mandate.includeSandboxAddon);
   const trackId = mandate.trackId || "sf-multiagent-pro";
 
-  const skillforgeCatalog = {
-    "sf-multiagent-pro": { title: "Neuro SAN & Multi-Agent Bootcamp", ask: 180000, floor: 126000, days: 5, license: "Apache-2.0" },
-    "sf-mcp-protocol-lab": { title: "Streamable HTTP MCP & WebMCP Lab", ask: 145000, floor: 98000, days: 3, license: "CC-BY-4.0" },
-    "sf-trust-provenance-kit": { title: "AI Commons Provenance Kit", ask: 115000, floor: 79000, days: 2, license: "MIT" },
-  };
-  const sf = skillforgeCatalog[trackId] || skillforgeCatalog["sf-multiagent-pro"];
+  const sf = CATALOG_COURSES.find((c) => c.id === trackId) || CATALOG_COURSES[0];
   const discountBps = seats >= 5 ? 1000 : seats >= 3 ? 500 : 0;
   const addonCents = addon ? 15000 : 0;
   const sfAsk = Math.round(((sf.ask + addonCents) * seats * (10000 - discountBps)) / 10000);

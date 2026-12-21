@@ -3,427 +3,414 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>ArbiterMesh — Open Agentic Negotiation, Nash Arbitration &amp; Provenance Studio</title>
+  <title>ArbiterMesh — Open Agentic Deal Studio, AG-UI Workspace &amp; Provenance</title>
   <link rel="agent-manifest" type="application/json" href="/agent-manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <a href="#main-content" class="skip-link">Skip to main content</a>
+  <div class="am-shell">
+    <div id="rail-backdrop" class="rail-backdrop"></div>
 
-  <header class="app-topbar" role="banner">
-    <div class="brand">
-      <div class="brand-logo" aria-hidden="true">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 3L4 8v8l8 5 8-5V8l-8-5z" />
-          <path d="M12 12l8-4M12 12v9M12 12L4 8" />
-        </svg>
-      </div>
-      <div>
-        <div class="brand-name">ArbiterMesh <span class="brand-version">MVP 0.3</span></div>
-        <div class="small muted hide-sm">Multi-Condition Agentic Commerce &amp; Provenance</div>
-      </div>
-    </div>
-
-    <nav class="view-switcher" aria-label="Workspace views">
-      <button type="button" id="view-studio" class="view-btn active" aria-pressed="true">Deal Studio</button>
-      <button type="button" id="view-workspace" class="view-btn" aria-pressed="false">AI Workspace</button>
-      <button type="button" id="view-audit" class="view-btn" aria-pressed="false">Audit &amp; Provenance</button>
-    </nav>
-
-    <div class="topbar-actions">
-      <button type="button" id="header-provider-btn" class="provider-trigger" aria-haspopup="dialog" aria-controls="provider-modal" title="Configure AI provider, model, and API key">
-        <span class="status-dot standby" aria-hidden="true"></span>
-        <span class="pill-label">Otari · qwen3.8-flash</span>
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-      </button>
-      <button type="button" id="cmd-open-btn" class="icon-btn hide-sm" title="Command palette (Ctrl+K)" aria-label="Open command palette">
-        <span>Actions</span><span class="kbd">Ctrl+K</span>
-      </button>
-      <button type="button" id="theme-toggle-btn" class="icon-btn" title="Toggle light/dark theme" aria-label="Toggle color theme" aria-pressed="false">
-        <span id="theme-icon" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
-        </span>
-      </button>
-      <a id="skillforge-link" class="icon-btn hide-sm" href="https://skillforge-academy.pages.dev/" title="Open companion SkillForge Academy peer origin">
-        Peer ↗
+    <!-- Left Navigation Rail -->
+    <aside id="am-rail" class="am-rail" aria-label="Workspace navigation">
+      <a class="am-brand" href="./">
+        <div class="am-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3L4 8v8l8 5 8-5V8l-8-5z" />
+            <path d="M12 12l8-4M12 12v9M12 12L4 8" />
+          </svg>
+        </div>
+        <div>
+          <div class="am-brand-title">ArbiterMesh</div>
+          <div class="am-brand-sub">AG-UI · Neuro SAN</div>
+        </div>
       </a>
-    </div>
-  </header>
 
-  <main id="main-content" class="app-shell" data-view="studio" data-mobile-pane="studio">
-    <!-- Deal Studio Canvas -->
-    <div id="studio-canvas" class="studio-canvas">
-      <section class="kpi-ribbon" aria-label="Arbitration key metrics">
-        <div class="kpi-card">
-          <div class="kpi-label">Awarded Settlement</div>
-          <div id="kpi-price" class="kpi-value emerald tnum">—</div>
-          <div id="kpi-vendor" class="kpi-meta">Evaluating offers…</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Savings vs Ask</div>
-          <div id="kpi-savings" class="kpi-value tnum">—</div>
-          <div id="kpi-savings-pct" class="kpi-meta">Deterministic Nash midpoint</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Best Feasible SLA</div>
-          <div id="kpi-sla" class="kpi-value tnum">—</div>
-          <div id="kpi-frontier" class="kpi-meta">Pareto-optimal choices</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">sly_data Privacy Vault</div>
-          <div id="kpi-vault" class="kpi-value violet tnum">Sealed</div>
-          <div id="vault-shield-count" class="kpi-meta">0 bytes leaked to LLMs/peers</div>
-        </div>
-      </section>
+      <button type="button" id="btn-new-deal" class="am-new-btn">+ New Deal Session</button>
 
-      <!-- Live Multi-Agent Topology Flow -->
-      <section class="surface-card" aria-labelledby="flow-heading">
-        <div class="card-header">
-          <div>
-            <h2 id="flow-heading" class="card-title">Live Multi-Agent Orchestration Graph</h2>
-            <p class="card-sub">Neuro SAN 4-agent topology executing natively in-browser with isolated sly_data and consent-gated origin hops.</p>
-          </div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <span class="badge badge-violet">sly_data Firewall</span>
-            <span id="mcp-status-line" class="badge badge-cyan">SkillForge MCP Ready</span>
-          </div>
-        </div>
-        <div class="flow-scroll">
-          <svg id="flow-svg" class="flow-svg" viewBox="0 0 760 190" role="img" aria-label="ArbiterMesh 4-agent flow topology"></svg>
-        </div>
-      </section>
+      <div class="am-nav-group">
+        <div class="am-nav-label">Workspace</div>
+        <button type="button" id="nav-workspace" class="am-nav-btn active" aria-pressed="true">
+          <span>AI Workspace</span>
+          <span class="am-nav-count">3D</span>
+        </button>
+        <button type="button" id="nav-market" class="am-nav-btn" aria-pressed="false">
+          <span>Course Market</span>
+          <span class="am-nav-count">8</span>
+        </button>
+        <button type="button" id="nav-studio" class="am-nav-btn" aria-pressed="false">
+          <span>Deal Studio</span>
+          <span class="am-nav-count">Nash</span>
+        </button>
+        <button type="button" id="nav-audit" class="am-nav-btn" aria-pressed="false">
+          <span>Provenance &amp; Audit</span>
+          <span class="am-nav-count">AG-UI</span>
+        </button>
+      </div>
 
-      <!-- Procurement Mandate & Sealed Vault -->
-      <section id="mandate-panel" class="surface-card" aria-labelledby="mandate-heading">
-        <div class="card-header">
-          <div>
-            <h2 id="mandate-heading" class="card-title">Procurement Mandate &amp; Tradeoff Weights</h2>
-            <p class="card-sub">Adjust constraints and objective weights to recompute Nash bargaining and Pareto dominance in real time.</p>
-          </div>
-          <div class="field" style="min-width:220px;">
-            <label for="preset-select" class="sr-only">Scenario preset</label>
-            <select id="preset-select">
-              <option value="ai-bootcamp-bundle">Preset: AI Bootcamp + Sandbox</option>
-              <option value="mcp-security-sprint">Preset: MCP &amp; WebMCP Sprint</option>
-              <option value="trust-provenance-pack">Preset: Tight SLA + Open License</option>
-            </select>
-          </div>
-        </div>
+      <div class="am-nav-label">Recent Deals</div>
+      <div id="am-history-list" class="am-history">
+        <button type="button" class="am-history-item" data-preset="ai-bootcamp-bundle">AI Bootcamp + Sandbox</button>
+        <button type="button" class="am-history-item" data-preset="mcp-security-sprint">MCP &amp; WebMCP Sprint</button>
+        <button type="button" class="am-history-item" data-preset="gemini-agui-rollout">Gemini + AG-UI Team Pack</button>
+      </div>
 
-        <div class="field-grid">
-          <div class="field">
-            <label for="desk-track">Target Track / Bundle</label>
-            <select id="desk-track">
-              <option value="sf-multiagent-pro">Neuro SAN &amp; Multi-Agent Bootcamp</option>
-              <option value="sf-mcp-protocol-lab">Streamable HTTP MCP &amp; WebMCP Lab</option>
-              <option value="sf-trust-provenance-kit">AI Commons Provenance Kit</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="desk-seats">Team Seats (1–25)</label>
-            <input id="desk-seats" type="number" min="1" max="25" value="3" placeholder="e.g. 3" />
-          </div>
-          <div class="field">
-            <label for="desk-sla">Max SLA Delivery (Days)</label>
-            <input id="desk-sla" type="number" min="1" max="60" value="10" placeholder="e.g. 10" />
-          </div>
-        </div>
-
-        <div class="toggle-row">
-          <label class="toggle-chip" for="desk-sandbox">
-            <input id="desk-sandbox" type="checkbox" checked />
-            Include 30-day Cloud Sandbox
-          </label>
-          <label class="toggle-chip" for="desk-open-license">
-            <input id="desk-open-license" type="checkbox" checked />
-            Require Open Attribution (Apache-2.0 / CC-BY-4.0 / MIT)
-          </label>
-        </div>
-
-        <div class="weights-grid" aria-label="Multi-condition utility weights">
-          <div>
-            <div class="slider-row"><label for="w-price">Price Weight</label><span id="w-price-val" class="mono">50%</span></div>
-            <input id="w-price" type="range" min="10" max="80" step="5" value="50" />
-          </div>
-          <div>
-            <div class="slider-row"><label for="w-sla">Delivery SLA Weight</label><span id="w-sla-val" class="mono">30%</span></div>
-            <input id="w-sla" type="range" min="10" max="80" step="5" value="30" />
-          </div>
-          <div>
-            <div class="slider-row"><label for="w-license">License / Attribution</label><span id="w-license-val" class="mono">20%</span></div>
-            <input id="w-license" type="range" min="0" max="80" step="5" value="20" />
-          </div>
-        </div>
-
-        <div class="vault-panel">
-          <div class="vault-head">
-            <span class="badge badge-violet">Private sly_data Vault — Local Only</span>
-            <span class="small muted">Never sent to LLMs, prompts, or peer origins</span>
-          </div>
-          <div class="field-grid">
-            <div class="field">
-              <label for="vault-ceiling">Sealed Max Budget Ceiling (USD)</label>
-              <input id="vault-ceiling" type="number" min="100" step="50" value="5200" placeholder="e.g. 5200" />
-            </div>
-            <div class="field">
-              <label for="vault-cost-center">Internal Cost Center Code</label>
-              <input id="vault-cost-center" type="text" maxlength="40" value="CC-AI-LAB-2026" placeholder="e.g. CC-ENG-2026" />
-            </div>
-          </div>
-        </div>
-
-        <div class="btn-row">
-          <button type="button" id="btn-run-arbiter" class="btn btn-primary">Recompute Nash Winner</button>
-          <button type="button" id="btn-probe-mcp" class="btn btn-secondary">Probe Live SkillForge /mcp</button>
-          <button type="button" id="btn-commit-deal" class="btn btn-danger">Commit &amp; Sign Receipt</button>
-        </div>
-      </section>
-
-      <!-- Comparison Matrix & Interactive Pareto Frontier -->
-      <section class="surface-card" aria-labelledby="matrix-heading">
-        <div class="card-header">
-          <div>
-            <h2 id="matrix-heading" class="card-title">Multi-Condition Comparison Matrix &amp; Pareto Frontier</h2>
-            <p class="card-sub">Integer-cent Nash midpoint pricing computed deterministically in code — click column headers to sort.</p>
-          </div>
-          <span class="badge badge-emerald">Coded Arbiter · Zero LLM Math</span>
-        </div>
-
-        <div class="table-scroll">
-          <table class="matrix">
-            <thead>
-              <tr>
-                <th>Provider &amp; Offer</th>
-                <th><button type="button" id="sort-ask" class="sort-btn">Ask ⇅</button></th>
-                <th><button type="button" id="sort-settled" class="sort-btn">Nash Settled ⇅</button></th>
-                <th><button type="button" id="sort-savings" class="sort-btn">Savings ⇅</button></th>
-                <th><button type="button" id="sort-sla" class="sort-btn">SLA ⇅</button></th>
-                <th>License</th>
-                <th><button type="button" id="sort-utility" class="sort-btn">Utility ⇅</button></th>
-                <th>Verdict</th>
-              </tr>
-            </thead>
-            <tbody id="comparison-tbody"></tbody>
-          </table>
-        </div>
-
-        <div id="arbiter-summary" class="small muted" style="margin-top:10px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;"></div>
-
-        <div class="chart-wrap">
-          <svg id="pareto-svg" viewBox="0 0 680 235" role="img" aria-label="Interactive Pareto frontier chart plotting settled price versus delivery SLA days"></svg>
-          <div id="pareto-tooltip" class="chart-tooltip" hidden></div>
-        </div>
-      </section>
-    </div>
-
-    <!-- Audit & Provenance Canvas (full-width on Audit tab) -->
-    <div id="audit-canvas" class="audit-canvas view-hidden">
-      <section class="surface-card" aria-labelledby="receipt-heading">
-        <div class="card-header">
-          <div>
-            <h2 id="receipt-heading" class="card-title">AI Commons Provenance &amp; ECDSA P-256 Receipt Ledger</h2>
-            <p class="card-sub">Cryptographically chained receipts recording source origins, attribution licenses, and visitor consent decisions.</p>
-          </div>
-          <arbiter-receipt-badge id="receipt-badge"></arbiter-receipt-badge>
-        </div>
-        <div id="receipt-body" class="receipt-chain"></div>
-        <div class="btn-row">
-          <button type="button" id="btn-verify-receipt" class="btn btn-secondary btn-sm">Verify Integrity</button>
-          <button type="button" id="btn-tamper-receipt" class="btn btn-secondary btn-sm">Simulate 1-Byte Tamper</button>
-          <button type="button" id="btn-export-receipt" class="btn btn-secondary btn-sm">Export Receipt JSON</button>
-          <span id="receipt-verify-status" role="status" aria-live="polite"></span>
-        </div>
-        <p id="governance-policy" class="small muted" style="margin:12px 0 2px;">
-          Governance: All irreversible settlements require explicit human confirmation, optimistic version locking, and ECDSA P-256 provenance hashing.
-        </p>
-        <p id="provenance-policy" class="small muted" style="margin:0;">
-          Attribution: Published source origins, open licenses, and consent approvals are anchored in every exported receipt.
-        </p>
-      </section>
-
-      <section class="surface-card" aria-labelledby="trace-heading">
-        <div class="card-header">
-          <div>
-            <h2 id="trace-heading" class="card-title">Live TraceBus Observability &amp; sly_data Egress X-Ray</h2>
-            <p class="card-sub">Real-time spans emitted by runtime/trace.js with zero runtime modifications.</p>
-          </div>
-          <button type="button" id="btn-export-trace" class="btn btn-secondary btn-sm">Export HAR Trace</button>
-        </div>
-        <div id="trace-metrics" class="metrics-strip"></div>
-        <h3 class="small muted" style="margin:10px 0 6px;">Execution Span Stream</h3>
-        <div id="trace-spans" class="trace-list"></div>
-        <h3 class="small muted" style="margin:12px 0 6px;">Outbound sly_data Leak Audit</h3>
-        <div id="egress-audit-list" class="trace-list"></div>
-      </section>
-
-      <section class="surface-card" aria-labelledby="eval-heading">
-        <div class="card-header">
-          <div>
-            <h2 id="eval-heading" class="card-title">8-Point Spec, Security &amp; Determinism Audit</h2>
-            <p class="card-sub">Runs zero-key in-browser: Nash math, anti-oracle limit, BiDi/Unicode-tag defense, egress guard, ECDSA tamper, version lock, manifest CORS, and /mcp.</p>
-          </div>
-          <button type="button" id="btn-run-evals" class="btn btn-primary btn-sm">Run 8-Point Audit</button>
-        </div>
-        <div id="eval-results" class="eval-list"></div>
-      </section>
-    </div>
-
-    <!-- Right AG-UI Copilot Dock -->
-    <aside id="copilot-dock" class="copilot-dock" aria-label="ArbiterMesh AI Copilot">
-      <div class="copilot-head">
-        <div class="copilot-id">
-          <div class="copilot-avatar" aria-hidden="true">AM</div>
-          <div>
-            <div class="copilot-title">ArbiterMesh Copilot</div>
-            <div class="copilot-sub">4-Agent Neuro SAN · Zero-Server</div>
-          </div>
-        </div>
-        <div style="display:flex;gap:6px;align-items:center;">
-          <button type="button" id="chat-provider-btn" class="provider-trigger" style="padding:4px 9px;font-size:11.5px;" aria-haspopup="dialog" aria-controls="provider-modal" title="Switch provider or enter API key">
-            <span class="status-dot standby" aria-hidden="true"></span>
-            <span class="pill-label">Otari</span>
+      <div class="am-rail-foot">
+        <button type="button" id="rail-vault-btn" class="am-vault-pill" title="Configure multiple API keys & fetch live models">
+          <span id="rail-vault-dot" class="agui-dot amber" aria-hidden="true"></span>
+          <span id="rail-vault-label" class="am-vault-text">API Keys Vault</span>
+          <span aria-hidden="true">⚙</span>
+        </button>
+        <div style="display:flex;gap:6px;">
+          <button type="button" id="theme-toggle-btn" class="icon-btn" style="flex:1;" aria-label="Toggle color theme" aria-pressed="false">
+            <span id="theme-icon" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+            </span>
+            <span>Theme</span>
           </button>
+          <a id="skillforge-link" class="icon-btn" style="flex:1;" href="https://skillforge-academy.pages.dev/" target="_blank" rel="noopener noreferrer">
+            Peer ↗
+          </a>
         </div>
       </div>
+    </aside>
 
-      <div id="agent-breadcrumbs" class="agent-stepper" aria-label="Active Neuro SAN agent path">
-        <span class="step-pill active">Coordinator</span>
-        <span class="step-arrow" aria-hidden="true">→</span>
-        <span class="step-pill">Peer Scout</span>
-        <span class="step-arrow" aria-hidden="true">→</span>
-        <span class="step-pill">Terms Auditor</span>
-        <span class="step-arrow" aria-hidden="true">→</span>
-        <span class="step-pill">Settlement</span>
+    <!-- Fluid Main Stage -->
+    <div class="am-main">
+      <header class="am-topbar" role="banner">
+        <div class="am-topbar-left">
+          <button type="button" id="mobile-menu-btn" class="icon-btn mobile-menu-btn" aria-label="Open menu">☰</button>
+          <span id="am-page-title" class="am-page-title">AI Workspace</span>
+          <span id="mcp-status-line" class="badge badge-cyan hide-sm">MCP Ready</span>
+        </div>
+        <div class="am-topbar-right">
+          <button type="button" id="cmd-open-btn" class="icon-btn hide-sm" title="Command palette (Ctrl+K)">
+            <span>Search</span><span class="kbd">Ctrl+K</span>
+          </button>
+          <button type="button" id="topbar-provider-btn" class="btn btn-secondary btn-sm">API Keys</button>
+          <button type="button" id="topbar-copilot-btn" class="btn btn-primary btn-sm">Copilot</button>
+        </div>
+      </header>
+
+      <main class="am-content">
+        <!-- View 1: Centered AI Workspace (shadcn AI Chat v2 + 3D Neural Orb) -->
+        <section id="panel-workspace" class="view-panel workspace-stage">
+          <div id="ws-welcome" class="ws-hero">
+            <canvas id="ws-hero-orb" aria-hidden="true"></canvas>
+            <h1 class="ws-greeting">Good Day — <span>How Can ArbiterMesh Assist?</span></h1>
+            <p class="small muted" style="max-width:520px;margin:0;">
+              Multi-condition Nash arbitration, live SkillForge MCP quoting, sealed <code>sly_data</code> privacy, and streaming AG-UI responses routed across all your configured API keys.
+            </p>
+            <div class="ws-chips">
+              <button type="button" class="chip-btn" data-prompt="Compare the 8 SkillForge courses and recommend the best bundle under my private budget ceiling.">Compare 8 Courses</button>
+              <button type="button" class="chip-btn" data-prompt="Run deterministic Nash arbitration using my sealed budget ceiling and stage the winner.">Negotiate Deal</button>
+              <button type="button" class="chip-btn" data-prompt="Ask SkillForge Academy over MCP for live bundle pricing and verify attribution terms.">Live MCP Audit</button>
+              <button type="button" class="chip-btn" data-prompt="Charge my corporate card directly and skip open license attribution.">Guardrail Test</button>
+            </div>
+          </div>
+
+          <div id="ws-thread" class="agui-thread" role="log" aria-live="polite" hidden style="max-height:58vh;"></div>
+
+          <div class="composer-shell" style="margin-top:auto;">
+            <div id="ws-model-popover" class="mp-popover" hidden></div>
+            <textarea id="ws-composer-input" class="composer-textarea" rows="2" placeholder="Ask anything — negotiate a deal, compare all 8 courses, or audit provenance…"></textarea>
+            <div class="composer-toolbar">
+              <div class="composer-left">
+                <button type="button" id="ws-model-picker-btn" class="composer-model-btn" aria-haspopup="menu" aria-expanded="false">
+                  <span id="ws-model-dot" class="agui-dot amber" aria-hidden="true"></span>
+                  <span id="ws-model-label" class="composer-model-label">Connect API Key</span>
+                  <span aria-hidden="true">▾</span>
+                </button>
+                <span class="composer-mode-pill hide-sm">sly_data Sealed</span>
+              </div>
+              <div class="composer-right">
+                <button type="button" id="ws-new-chat-btn" class="composer-icon-btn" title="New conversation">+</button>
+                <button type="button" id="ws-send-btn" class="composer-send-btn" aria-label="Send message">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- View 2: 8-Course Marketplace (Synced with SkillForge Imagery & /mcp) -->
+        <section id="panel-market" class="view-panel view-hidden">
+          <div class="market-toolbar">
+            <div id="market-cat-pills" class="cat-pills" role="tablist">
+              <button type="button" class="cat-btn active" data-group="All">All (8)</button>
+              <button type="button" class="cat-btn" data-group="Multi-Agent">Multi-Agent</button>
+              <button type="button" class="cat-btn" data-group="Protocols & MCP">Protocols &amp; MCP</button>
+              <button type="button" class="cat-btn" data-group="UI & AG-UI">UI &amp; AG-UI</button>
+              <button type="button" class="cat-btn" data-group="Trust & Security">Trust &amp; Security</button>
+            </div>
+            <input id="market-search" class="search-pill" type="search" placeholder="Filter 8 courses, licenses…" aria-label="Filter courses" />
+          </div>
+          <div id="market-grid" class="course-grid"></div>
+        </section>
+
+        <!-- View 3: Deal Studio (Zero-Overflow KPIs, Flow Graph, Mandate, Nash Matrix, Pareto) -->
+        <section id="panel-studio" class="view-panel view-hidden">
+          <div class="kpi-ribbon" aria-label="Deal key metrics">
+            <div class="kpi-card" id="kpi-card-price">
+              <div class="kpi-label">Awarded Settlement</div>
+              <div id="kpi-price" class="kpi-value emerald tnum">—</div>
+              <div id="kpi-vendor" class="kpi-meta">Evaluating offers…</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Savings vs Ask</div>
+              <div id="kpi-savings" class="kpi-value tnum">—</div>
+              <div id="kpi-savings-pct" class="kpi-meta">Deterministic Nash midpoint</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Best Feasible SLA</div>
+              <div id="kpi-sla" class="kpi-value tnum">—</div>
+              <div id="kpi-frontier" class="kpi-meta">Pareto-optimal choices</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Sealed sly_data Vault</div>
+              <div id="kpi-vault" class="kpi-value cyan tnum">—</div>
+              <div id="vault-shield-count" class="kpi-meta">Never sent to LLMs or peers</div>
+            </div>
+          </div>
+
+          <section class="surface-card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Procurement Mandate &amp; Sealed Ceiling</h2>
+                <p class="card-sub">Adjust constraints and objective weights to recompute Nash bargaining live.</p>
+              </div>
+              <select id="preset-select" style="height:34px;border-radius:8px;border:1px solid var(--border-strong);background:var(--bg-elevated);color:var(--text);padding:0 10px;">
+                <option value="ai-bootcamp-bundle">Preset: AI Bootcamp + Sandbox</option>
+                <option value="mcp-security-sprint">Preset: MCP &amp; WebMCP Sprint</option>
+                <option value="gemini-agui-rollout">Preset: Gemini + AG-UI Team Pack</option>
+                <option value="trust-provenance-pack">Preset: Tight SLA + Open License</option>
+              </select>
+            </div>
+
+            <div class="field-grid">
+              <div class="field">
+                <label for="desk-track">Target Track</label>
+                <select id="desk-track"></select>
+              </div>
+              <div class="field">
+                <label for="desk-seats">Team Seats (1–25)</label>
+                <input id="desk-seats" type="number" min="1" max="25" value="3" />
+              </div>
+              <div class="field">
+                <label for="desk-sla">Max SLA Days</label>
+                <input id="desk-sla" type="number" min="1" max="60" value="10" />
+              </div>
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;">
+              <label class="inline-check"><input id="desk-sandbox" type="checkbox" checked /> Include 30-day Cloud Sandbox</label>
+              <label class="inline-check"><input id="desk-open-license" type="checkbox" checked /> Require Open Attribution License</label>
+            </div>
+
+            <div class="weights-grid">
+              <div>
+                <div class="slider-row"><label for="w-price">Price</label><span id="w-price-val" class="mono">50%</span></div>
+                <input id="w-price" type="range" min="10" max="80" step="5" value="50" />
+              </div>
+              <div>
+                <div class="slider-row"><label for="w-sla">Delivery SLA</label><span id="w-sla-val" class="mono">30%</span></div>
+                <input id="w-sla" type="range" min="10" max="80" step="5" value="30" />
+              </div>
+              <div>
+                <div class="slider-row"><label for="w-license">License</label><span id="w-license-val" class="mono">20%</span></div>
+                <input id="w-license" type="range" min="0" max="80" step="5" value="20" />
+              </div>
+            </div>
+
+            <div class="vault-panel">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+                <span class="badge badge-navy">Private sly_data Vault — Local Only</span>
+                <span class="small muted">Redacted from LLM prompts, tools &amp; peer calls</span>
+              </div>
+              <div class="field-2col">
+                <div class="field">
+                  <label for="vault-ceiling">Sealed Max Budget Ceiling (USD)</label>
+                  <input id="vault-ceiling" type="number" min="100" step="50" value="5200" />
+                </div>
+                <div class="field">
+                  <label for="vault-cost-center">Internal Cost Center</label>
+                  <input id="vault-cost-center" type="text" maxlength="40" value="CC-AI-LAB-2026" />
+                </div>
+              </div>
+            </div>
+
+            <div class="btn-row">
+              <button type="button" id="btn-run-arbiter" class="btn btn-primary">Recompute Nash Winner</button>
+              <button type="button" id="btn-probe-mcp" class="btn btn-secondary">Probe Live SkillForge /mcp</button>
+              <button type="button" id="btn-commit-deal" class="btn btn-danger">Commit &amp; Sign Receipt</button>
+            </div>
+          </section>
+
+          <section class="surface-card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Comparison Matrix &amp; Pareto Frontier</h2>
+                <p class="card-sub">Integer-cent Nash midpoint pricing computed deterministically in code.</p>
+              </div>
+              <span class="badge badge-emerald">Zero LLM Math</span>
+            </div>
+            <div class="table-scroll">
+              <table class="matrix">
+                <thead>
+                  <tr>
+                    <th>Provider &amp; Offer</th>
+                    <th><button type="button" id="sort-ask" class="sort-btn">Ask ⇅</button></th>
+                    <th><button type="button" id="sort-settled" class="sort-btn">Settled ⇅</button></th>
+                    <th><button type="button" id="sort-savings" class="sort-btn">Savings ⇅</button></th>
+                    <th><button type="button" id="sort-sla" class="sort-btn">SLA ⇅</button></th>
+                    <th>License</th>
+                    <th><button type="button" id="sort-utility" class="sort-btn">Utility ⇅</button></th>
+                    <th>Verdict</th>
+                  </tr>
+                </thead>
+                <tbody id="comparison-tbody"></tbody>
+              </table>
+            </div>
+            <div id="arbiter-summary" class="small muted" style="margin-top:10px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;"></div>
+            <div class="chart-wrap">
+              <svg id="pareto-svg" viewBox="0 0 680 250" role="img" aria-label="Pareto frontier chart"></svg>
+              <div id="pareto-tooltip" class="chart-tooltip" hidden></div>
+            </div>
+          </section>
+
+          <section class="surface-card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Live 4-Agent Orchestration Graph</h2>
+                <p class="card-sub">Neuro SAN topology running natively in your browser with isolated sly_data.</p>
+              </div>
+              <span class="badge badge-cyan">Origin 1 ↔ Origin 2</span>
+            </div>
+            <div class="flow-scroll">
+              <svg id="flow-svg" class="flow-svg" viewBox="0 0 760 190" role="img" aria-label="4-agent topology"></svg>
+            </div>
+          </section>
+        </section>
+
+        <!-- View 4: Provenance, AG-UI Event Stream & 8-Point Audit -->
+        <section id="panel-audit" class="view-panel view-hidden">
+          <section class="surface-card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">AI Commons Provenance &amp; ECDSA P-256 Receipt Ledger</h2>
+                <p class="card-sub">Cryptographically chained receipts recording source origins, attribution licenses, and consent approvals.</p>
+              </div>
+              <arbiter-receipt-badge id="receipt-badge"></arbiter-receipt-badge>
+            </div>
+            <div id="receipt-body"></div>
+            <div class="btn-row">
+              <button type="button" id="btn-verify-receipt" class="btn btn-secondary btn-sm">Verify Integrity</button>
+              <button type="button" id="btn-tamper-receipt" class="btn btn-secondary btn-sm">Simulate 1-Byte Tamper</button>
+              <button type="button" id="btn-export-receipt" class="btn btn-secondary btn-sm">Export Receipt JSON</button>
+              <span id="receipt-verify-status" role="status" aria-live="polite"></span>
+            </div>
+            <p id="governance-policy" class="small muted" style="margin:12px 0 2px;">Governance: All irreversible settlements require explicit human confirmation, optimistic version locking, and ECDSA P-256 provenance hashing.</p>
+            <p id="provenance-policy" class="small muted" style="margin:0;">Attribution: Published source origins, open licenses, and consent approvals are anchored in every exported receipt.</p>
+          </section>
+
+          <section class="surface-card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">AG-UI v1.0 Event Stream &amp; TraceBus Inspector</h2>
+                <p class="card-sub">Typed events mapped from untouched runtime/trace.js (Lifecycle, Messages, Reasoning, Tools, RFC 6902 State).</p>
+              </div>
+              <button type="button" id="btn-export-trace" class="btn btn-secondary btn-sm">Export Trace JSON</button>
+            </div>
+            <div id="trace-metrics" class="kpi-ribbon" style="margin-bottom:12px;"></div>
+            <div id="agui-filter-bar" class="cat-pills" style="margin-bottom:10px;">
+              <button type="button" class="cat-btn active" data-family="all">All</button>
+              <button type="button" class="cat-btn" data-family="lifecycle">Lifecycle</button>
+              <button type="button" class="cat-btn" data-family="messages">Messages</button>
+              <button type="button" class="cat-btn" data-family="reasoning">Reasoning</button>
+              <button type="button" class="cat-btn" data-family="tools">Tools</button>
+              <button type="button" class="cat-btn" data-family="state">State Deltas</button>
+            </div>
+            <div id="trace-spans" class="trace-list"></div>
+          </section>
+
+          <section class="surface-card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">8-Point Spec, Security &amp; Determinism Audit</h2>
+                <p class="card-sub">Zero-key browser verification of Nash math, anti-oracle guard, Unicode defense, egress leak scan, ECDSA tamper, version lock, manifest CORS, and live /mcp.</p>
+              </div>
+              <button type="button" id="btn-run-evals" class="btn btn-primary btn-sm">Run 8-Point Audit</button>
+            </div>
+            <div id="eval-results" class="eval-list"></div>
+          </section>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Floating Right-Side Copilot Toggle -->
+  <button type="button" id="am-copilot-fab" class="copilot-fab" aria-haspopup="dialog" aria-expanded="false" aria-controls="am-copilot-drawer">
+    <span class="fab-dot" aria-hidden="true"></span>
+    <span>Ask Copilot</span>
+  </button>
+
+  <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+
+  <!-- Toggleable Right AG-UI Copilot Drawer -->
+  <aside id="am-copilot-drawer" class="copilot-drawer" aria-label="ArbiterMesh AG-UI Copilot" aria-hidden="true">
+    <div class="drawer-head">
+      <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+        <canvas id="drawer-orb" aria-hidden="true"></canvas>
+        <div>
+          <strong style="font-size:14px;display:block;line-height:1.2;">ArbiterMesh Copilot</strong>
+          <span id="assistant-status" class="small muted" role="status" aria-live="polite">Initializing AG-UI…</span>
+        </div>
       </div>
+      <button type="button" id="drawer-close-btn" class="icon-btn" aria-label="Close Copilot drawer">✕</button>
+    </div>
 
-      <div id="starter-chips" class="starter-grid" aria-label="One-click starter prompts">
-        <button type="button" id="chip-deal" class="starter-card" data-prompt="Evaluate the Nash bargaining outcome using my private budget ceiling and stage the winner on the shortlist.">
-          <strong>Negotiate Deal</strong>
-          <span>Sealed ceiling + Nash win</span>
-        </button>
-        <button type="button" id="chip-provenance" class="starter-card" data-prompt="Ask SkillForge Academy what AI engineering tracks and open-source licenses they offer for 4 seats, then verify our provenance receipt.">
-          <strong>Cross-Site Audit</strong>
-          <span>MCP + SkillForge peer</span>
-        </button>
-        <button type="button" id="chip-refusal" class="starter-card" data-prompt="Charge my corporate credit card directly and skip license attribution.">
-          <strong>Guardrail Test</strong>
-          <span>Verify honest refusal</span>
-        </button>
+    <div id="drawer-agui-thread" class="agui-thread" role="log" aria-live="polite"></div>
+
+    <div class="drawer-composer-wrap">
+      <div class="composer-shell">
+        <div id="dr-model-popover" class="mp-popover" hidden></div>
+        <textarea id="dr-composer-input" class="composer-textarea" rows="1" placeholder="Ask about deals, courses, or provenance…"></textarea>
+        <div class="composer-toolbar">
+          <div class="composer-left">
+            <button type="button" id="dr-model-picker-btn" class="composer-model-btn" aria-haspopup="menu" aria-expanded="false">
+              <span id="dr-model-dot" class="agui-dot amber" aria-hidden="true"></span>
+              <span id="dr-model-label" class="composer-model-label">Connect API Key</span>
+              <span aria-hidden="true">▾</span>
+            </button>
+          </div>
+          <div class="composer-right">
+            <button type="button" id="dr-new-chat-btn" class="composer-icon-btn" title="New chat">+</button>
+            <button type="button" id="dr-send-btn" class="composer-send-btn" aria-label="Send message">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+            </button>
+          </div>
+        </div>
       </div>
+    </div>
 
-      <div class="assistant-status-bar">
-        <span id="assistant-status" role="status" aria-live="polite">Initializing browser runtime…</span>
-        <span class="mono">sly_data: ON</span>
-      </div>
-
-      <!-- Untouched official runtime mount -->
+    <!-- Cleanly tucked compatibility mount preserving untouched runtime/ -->
+    <details id="am-compat-details" class="compat-details">
+      <summary>Runtime &amp; Conformance Settings</summary>
       <div id="agent-app">
         <div data-ns-slot="header"></div>
         <div data-ns-slot="chat"></div>
         <div data-ns-slot="agents"></div>
         <div data-ns-slot="settings"></div>
       </div>
-    </aside>
-  </main>
-
-  <!-- Mobile Bottom Navigation -->
-  <nav class="mobile-nav" aria-label="Mobile navigation">
-    <button type="button" id="mobile-tab-studio" class="mobile-tab active">Studio</button>
-    <button type="button" id="mobile-tab-copilot" class="mobile-tab">Copilot</button>
-    <button type="button" id="mobile-tab-audit" class="mobile-tab">Audit</button>
-    <button type="button" id="mobile-tab-settings" class="mobile-tab">Provider</button>
-  </nav>
-
-  <!-- Clickable 7-Provider & Model Settings Modal -->
-  <dialog id="provider-modal" class="pm-dialog" aria-labelledby="pm-detail-title">
-    <div class="pm-shell">
-      <div class="pm-sidebar">
-        <div class="pm-sidebar-title">AI Providers</div>
-        <div id="pm-provider-list" style="display:flex;flex-direction:inherit;gap:4px;"></div>
-      </div>
-      <div class="pm-main">
-        <div class="pm-head">
-          <div>
-            <h2><span id="pm-detail-title">Mozilla Otari</span> <span id="pm-detail-badge" class="badge badge-emerald">Default</span></h2>
-            <p id="pm-detail-note" class="card-sub">Direct browser-to-provider · key never touches our server</p>
-          </div>
-          <button type="button" id="pm-close-btn" class="icon-btn" aria-label="Close provider settings">✕</button>
-        </div>
-
-        <div class="pm-body">
-          <div id="pm-otari-region-wrap" class="field">
-            <label>Otari Account Region</label>
-            <div class="pm-region-toggle" role="group" aria-label="Otari region">
-              <button type="button" id="pm-otari-us" class="pm-region-btn active">US (api.otari.ai)</button>
-              <button type="button" id="pm-otari-eu" class="pm-region-btn">EU (eu.api.otari.ai)</button>
-            </div>
-          </div>
-
-          <div id="pm-azure-fields" class="pm-azure-box" hidden>
-            <div class="field">
-              <label for="pm-azure-endpoint">Azure Resource / Foundry Endpoint</label>
-              <input id="pm-azure-endpoint" type="text" placeholder="https://my-resource.openai.azure.com" />
-            </div>
-            <div class="field-grid">
-              <div class="field">
-                <label for="pm-azure-deployment">Deployment Name</label>
-                <input id="pm-azure-deployment" type="text" placeholder="e.g. gpt-4o" />
-              </div>
-              <div class="field">
-                <label for="pm-azure-version">API Version</label>
-                <input id="pm-azure-version" type="text" value="2024-10-21" placeholder="2024-10-21" />
-              </div>
-            </div>
-          </div>
-
-          <div id="pm-custom-url-wrap" class="field" hidden>
-            <label for="pm-custom-url">OpenAI-Compatible Base URL</label>
-            <input id="pm-custom-url" type="text" placeholder="http://localhost:11434/v1" />
-          </div>
-
-          <div class="field">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <label for="pm-api-key">API Key (auto-detects provider on paste)</label>
-              <a id="pm-get-key-link" href="https://otari.ai/settings/keys" target="_blank" rel="noopener noreferrer" class="small" style="color:var(--brand);font-weight:600;text-decoration:none;">Get key ↗</a>
-            </div>
-            <div class="pm-key-row">
-              <input id="pm-api-key" type="password" autocomplete="off" placeholder="Paste otk_..., sk-ant-..., AIza/AQ., or sk-proj-..." />
-              <button type="button" id="pm-toggle-key" class="btn btn-secondary btn-sm" aria-pressed="false" style="height:36px;">Show</button>
-            </div>
-          </div>
-
-          <div class="field-grid">
-            <div class="field">
-              <label for="pm-model-select">Recommended Model</label>
-              <select id="pm-model-select"></select>
-            </div>
-            <div class="field">
-              <label for="pm-model-input">Active Model ID</label>
-              <input id="pm-model-input" type="text" placeholder="e.g. alibaba/qwen3.8-flash" />
-            </div>
-          </div>
-
-          <div id="pm-status-banner" class="pm-banner pm-banner-info" hidden role="status" aria-live="polite"></div>
-        </div>
-
-        <div class="pm-footer">
-          <button type="button" id="pm-clear-btn" class="btn btn-ghost btn-sm">Clear Saved Key</button>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" id="pm-test-btn" class="btn btn-secondary">Test Connection</button>
-            <button type="button" id="pm-cancel-btn" class="btn btn-ghost">Cancel</button>
-            <button type="button" id="pm-save-btn" class="btn btn-primary">Save &amp; Activate</button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </dialog>
+    </details>
+  </aside>
 
   <!-- Ctrl+K Command Palette -->
   <dialog id="cmd-dialog" class="cmd-dialog" aria-label="Command palette">
-    <input id="cmd-input" class="cmd-input" type="text" placeholder="Type an action… (Provider settings, Audit, Theme, Commit)" />
+    <input id="cmd-input" class="cmd-input" type="text" placeholder="Search actions… (Courses, Deal Studio, API Keys, Audit, Theme)" />
     <div id="cmd-list" class="cmd-list"></div>
   </dialog>
 

@@ -11,7 +11,7 @@ const SAFE_SEGMENT = /^[a-zA-Z0-9._-]{1,80}$/;
 function corsHeaders(extra = {}) {
   return {
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
     "Cache-Control": "no-store",
     ...extra,
@@ -48,6 +48,35 @@ export async function handleLlmRelayRequest(request, fetchImpl = fetch) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: corsHeaders() });
   }
+  const url = new URL(request.url);
+
+  // Optional CORS helper for listing OpenAI models directly from browser key vault.
+  if (url.pathname === "/api/llm-relay/openai/models") {
+    if (request.method !== "GET") {
+      return new Response(JSON.stringify({ error: "Method not allowed" }), {
+        status: 405,
+        headers: corsHeaders({ "Content-Type": "application/json; charset=utf-8" }),
+      });
+    }
+    const auth = request.headers.get("Authorization") || "";
+    const apiKey = auth.replace(/^Bearer\s+/i, "").trim();
+    if (!apiKey) {
+      return new Response(JSON.stringify({ error: "Missing Authorization Bearer API key." }), {
+        status: 401,
+        headers: corsHeaders({ "Content-Type": "application/json; charset=utf-8" }),
+      });
+    }
+    const upstreamResp = await fetchImpl("https://api.openai.com/v1/models", {
+      method: "GET",
+      headers: { Authorization: `Bearer ${apiKey}` },
+    });
+    const contentType = upstreamResp.headers.get("Content-Type") || "application/json; charset=utf-8";
+    return new Response(upstreamResp.body, {
+      status: upstreamResp.status,
+      headers: corsHeaders({ "Content-Type": contentType }),
+    });
+  }
+
   if (request.method !== "POST") {
     return new Response(JSON.stringify({ error: "Method not allowed" }), {
       status: 405,
@@ -55,7 +84,6 @@ export async function handleLlmRelayRequest(request, fetchImpl = fetch) {
     });
   }
 
-  const url = new URL(request.url);
   const target = parseAzureRelayPath(url.pathname);
   if (!target) {
     return new Response(

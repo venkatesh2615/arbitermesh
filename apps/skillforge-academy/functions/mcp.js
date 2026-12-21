@@ -11,7 +11,7 @@ const PROTOCOL_VERSION = "2025-06-18";
 const MCP_TOOLS = [
   {
     name: "list_skillforge_tracks",
-    description: "List SkillForge Academy tracks with ask prices, floor ranges, SLA delivery days, seats, and open-license attribution terms.",
+    description: "List all 8 SkillForge Academy tracks with ask prices, SLA delivery days, seats, imagery, excerpts, categories, and open-license attribution terms.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -19,6 +19,25 @@ const MCP_TOOLS = [
         licenseFilter: {
           type: "string",
           description: "Optional license filter such as Apache-2.0, CC-BY-4.0, or MIT.",
+        },
+        category: {
+          type: "string",
+          description: "Optional group filter such as Multi-Agent, Protocols & MCP, UI & AG-UI, or Trust & Security.",
+        },
+        query: {
+          type: "string",
+          description: "Optional keyword search against title, excerpt, or license.",
+        },
+        page: {
+          type: "integer",
+          minimum: 1,
+          default: 1,
+        },
+        pageSize: {
+          type: "integer",
+          minimum: 1,
+          maximum: 24,
+          default: 8,
         },
       },
     },
@@ -70,11 +89,25 @@ async function sha256Short(text) {
 
 async function executeTool(name, args) {
   if (name === "list_skillforge_tracks") {
-    const filter = String(args?.licenseFilter || "").trim().toLowerCase();
-    const items = TRACKS.filter((t) => !filter || t.license.toLowerCase().includes(filter)).map((t) => ({
+    const licFilter = String(args?.licenseFilter || "").trim().toLowerCase();
+    const catFilter = String(args?.category || "").trim().toLowerCase();
+    const q = String(args?.query || "").trim().toLowerCase();
+    const filtered = TRACKS.filter((t) => {
+      if (licFilter && !t.license.toLowerCase().includes(licFilter)) return false;
+      if (catFilter && catFilter !== "all" && String(t.group || "").toLowerCase() !== catFilter) return false;
+      if (q && !`${t.title} ${t.excerpt || ""} ${t.license} ${t.group || ""}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    const pageSize = Math.max(1, Math.min(24, Math.trunc(Number(args?.pageSize || 8))));
+    const page = Math.max(1, Math.trunc(Number(args?.page || 1)));
+    const start = (page - 1) * pageSize;
+    const items = filtered.slice(start, start + pageSize).map((t) => ({
       id: t.id,
       title: t.title,
       category: t.category,
+      group: t.group || "",
+      excerpt: t.excerpt || "",
+      image: t.image || "",
       askCents: t.askCents,
       askDisplay: formatUsd(t.askCents),
       floorCents: t.floorCents,
@@ -83,7 +116,14 @@ async function executeTool(name, args) {
       license: t.license,
       attributionText: t.attributionText,
     }));
-    return { ok: true, origin: "skillforge-academy", tracks: items };
+    return {
+      ok: true,
+      origin: "skillforge-academy",
+      page,
+      pageSize,
+      total: filtered.length,
+      tracks: items,
+    };
   }
 
   if (name === "compute_bundle_quote") {
