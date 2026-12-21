@@ -113,7 +113,33 @@ export const PROVIDER_CATALOG = Object.freeze([
   },
 ]);
 
-const NON_CHAT_MODEL_RE = /(embedding|embed-|whisper|tts-|dall-e|imagen|moderation|audio-preview|transcribe|realtime|babbage|davinci|aqa|text-search|rerank)/i;
+const NON_CHAT_MODEL_RE = /(embedding|embed-|whisper|tts|dall-e|imagen|-image|moderation|audio|transcribe|realtime|babbage|davinci|aqa|text-search|rerank|veo|lyria|robotics|computer-use|banana)/i;
+
+function modelRankScore(providerId, id) {
+  const s = id.toLowerCase();
+  if (providerId === "gemini") {
+    if (s === "models/gemini-3-flash-preview") return 1050;
+    if (s === "models/gemini-3.5-flash-lite") return 1000;
+    if (s === "models/gemini-flash-lite-latest") return 960;
+    if (s === "models/gemini-flash-latest") return 920;
+    if (s === "models/gemini-3.1-pro-preview") return 780;
+    if (s === "models/gemini-2.5-pro") return 720;
+    if (s === "models/gemini-2.5-flash") return 200; // deprecated for newer AQ. keys
+    if (s.includes("gemini-3") && s.includes("flash")) return 880;
+    if (s.includes("gemini-3")) return 840;
+    if (s.includes("flash")) return 650;
+    if (s.includes("pro")) return 600;
+    return 100;
+  }
+  if (providerId === "otari") {
+    if (s.includes("qwen3.8-flash")) return 950;
+    if (s.includes("gpt-4o-mini")) return 900;
+    return 500;
+  }
+  if (s.includes("sonnet-4") || s.includes("gpt-4.1-mini") || s.includes("gpt-5")) return 850;
+  if (s.includes("flash") || s.includes("mini")) return 750;
+  return 500;
+}
 
 /**
  * Infer provider + gateway region from an API key prefix.
@@ -194,7 +220,10 @@ export function normalizeDiscoveredModels(providerId, payload, { includeNonChat 
     });
   }
 
-  return normalized.sort((a, b) => a.label.localeCompare(b.label));
+  return normalized.sort((a, b) => {
+    const diff = modelRankScore(providerId, b.id) - modelRankScore(providerId, a.id);
+    return diff !== 0 ? diff : a.label.localeCompare(b.label);
+  });
 }
 
 /**

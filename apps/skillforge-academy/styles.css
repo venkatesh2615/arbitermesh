@@ -248,13 +248,11 @@
 .chip-btn:hover { border-color: var(--cog-blue); background: var(--brand-soft); }
 .drawer-composer-wrap { padding: 10px 12px 8px; border-top: 1px solid var(--border); background: var(--bg-elevated); }
 
-/* Clean Conformance Compatibility Host (keeps runtime/ untouched & collapsed cleanly) */
-.compat-details { border-top: 1px solid var(--border); background: var(--bg-elevated); font-size: 11px; color: var(--text-muted); }
-.compat-details summary { padding: 5px 12px; cursor: pointer; font-weight: 600; }
-#agent-app { padding: 4px 12px 8px; max-height: 220px; overflow-y: auto; }
-#agent-app [data-ns-slot="header"], #agent-app [data-ns-slot="agents"] { display: none; }
-#agent-app .ns-msgs { max-height: 90px; overflow-y: auto; }
-#agent-app .ns-inputbar button { white-space: nowrap !important; }
+/* Visually hidden host keeping untouched runtime/ available without junk under the composer */
+.compat-details {
+  position: fixed; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap; pointer-events: none;
+}
 
 /* Syllabus & Confirmation Dialogs */
 .sf-dialog, .assistant-review {

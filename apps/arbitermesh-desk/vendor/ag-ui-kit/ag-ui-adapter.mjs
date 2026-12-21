@@ -150,12 +150,13 @@ export class AgUiEventBus extends EventTarget {
         return;
       }
 
-      if (ev.kind === "agent") {
+    if (ev.kind === "agent") {
         const isSub = ev.agent && ev.agent !== this.frontAgent;
         if (ev.phase === "start") {
           this.emit(isSub ? AG_UI_EVENTS.SUBAGENT_STARTED : AG_UI_EVENTS.STEP_STARTED, {
             stepName: ev.agent || "agent",
             subagentRunId: isSub ? ev.id : undefined,
+            metadata: { role: ev.role || "", origin: ev.origin || "" },
           });
         } else if (ev.phase === "end") {
           const type =
@@ -170,6 +171,33 @@ export class AgUiEventBus extends EventTarget {
             metadata: { durationMs: Math.round(ev.durationMs || 0), status: ev.status },
           });
         }
+        return;
+      }
+
+      if (ev.kind === "sly_data_written" || ev.kind === "sly_data_accepted") {
+        this.emit(AG_UI_EVENTS.REASONING_ENCRYPTED_VALUE, {
+          metadata: {
+            kind: ev.kind,
+            keys: ev.keys || [],
+            peerOrigin: ev.peerOrigin || ev.origin || "",
+          },
+        });
+        return;
+      }
+
+      if (ev.kind === "consent") {
+        this.emit(AG_UI_EVENTS.CUSTOM, {
+          name: "agui.consent",
+          value: { peerOrigin: ev.peerOrigin || "", decision: ev.decision || "", phase: ev.phase || "" },
+        });
+        return;
+      }
+
+      if (ev.kind === "agent_result" && ev.text) {
+        this.emit(AG_UI_EVENTS.CUSTOM, {
+          name: "agui.agent_result",
+          value: { agent: ev.agent || "", text: String(ev.text), presentation: ev.presentation || null },
+        });
         return;
       }
 
@@ -216,28 +244,30 @@ export class AgUiEventBus extends EventTarget {
         return;
       }
 
-      if (ev.kind === "tool_call" || ev.kind === "mcp_call" || ev.kind === "remote_fetch") {
+      if (ev.kind === "tool" || ev.kind === "remote_call" || ev.kind === "rest_call" || ev.kind === "tool_call" || ev.kind === "mcp_call" || ev.kind === "remote_fetch") {
         const toolCallId = `tc_${ev.id}`;
-        const toolName = ev.tool || ev.name || ev.method || ev.kind;
+        const toolName = ev.tool || ev.name || ev.method || ev.peer || ev.url || ev.kind;
         if (ev.phase === "start") {
           this.emit(AG_UI_EVENTS.TOOL_CALL_START, {
             toolCallId,
-            toolCallName: toolName,
-            metadata: { kind: ev.kind, origin: ev.origin || "" },
+            toolCallName: String(toolName),
+            metadata: { kind: ev.kind, origin: ev.origin || ev.peerOrigin || "" },
           });
-          if (ev.args !== undefined) {
+          const payloadArgs = ev.args ?? ev.arguments ?? ev.request ?? ev.input;
+          if (payloadArgs !== undefined) {
             this.emit(AG_UI_EVENTS.TOOL_CALL_ARGS, {
               toolCallId,
-              delta: typeof ev.args === "string" ? ev.args : JSON.stringify(ev.args),
+              delta: typeof payloadArgs === "string" ? payloadArgs : JSON.stringify(payloadArgs),
             });
           }
         } else if (ev.phase === "end") {
           this.emit(AG_UI_EVENTS.TOOL_CALL_END, { toolCallId });
+          const rawRes = ev.error || ev.resultPreview || ev.responsePreview || ev.preview || (ev.result !== undefined ? JSON.stringify(ev.result) : "ok");
           this.emit(AG_UI_EVENTS.TOOL_CALL_RESULT, {
             toolCallId,
-            toolCallName: toolName,
+            toolCallName: String(toolName),
             status: ev.status || "ok",
-            content: ev.error || (ev.result !== undefined ? JSON.stringify(ev.result).slice(0, 1200) : "ok"),
+            content: String(rawRes).slice(0, 1200),
             metadata: { durationMs: Math.round(ev.durationMs || 0) },
           });
         }

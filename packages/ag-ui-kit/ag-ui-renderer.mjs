@@ -1,9 +1,6 @@
 /**
- * AG-UI v1.0 Visual Harness Renderer & VS Code Copilot-Style Model Picker.
- *
- * Projects live AG-UI events (streaming markdown, reasoning accordions, inline
- * tool-call cards, HITL approval cards, A2UI mini-cards) into a clean DOM container
- * without duplicating business logic or touching `runtime/`.
+ * AG-UI v1.0 Visual Harness Renderer, Live Dynamic Multi-Agent Flow Strip,
+ * and VS Code Copilot-Style Model Picker Popover.
  */
 
 import { AG_UI_EVENTS } from "./ag-ui-adapter.mjs";
@@ -20,6 +17,7 @@ export class AgUiThreadView {
     this.tools = new Map();
     this.rafPending = false;
     this._dirtyEls = new Set();
+    this._runSawStreamedText = false;
 
     if (eventBus?.addEventListener) {
       eventBus.addEventListener("agui", (e) => this.handleEvent(e.detail));
@@ -40,17 +38,21 @@ export class AgUiThreadView {
   clear() {
     this.messages.clear();
     this.tools.clear();
+    this._runSawStreamedText = false;
     if (this.container) this.container.innerHTML = "";
     this.onWelcomeToggle(true);
     this.onOrbState("idle");
   }
 
-  appendUserMessage(text) {
+  appendUserMessage(text, coursePreview = null) {
     if (!this.container || !text) return;
     this.onWelcomeToggle(false);
     const el = document.createElement("div");
     el.className = "agui-msg agui-user";
-    el.innerHTML = `<div class="agui-bubble agui-bubble-user">${escapeHtml(text)}</div>`;
+    const chip = coursePreview
+      ? `<div class="agui-course-chip"><img src="${escapeHtml(coursePreview.image)}" alt="" /><span>${escapeHtml(coursePreview.title)}</span></div>`
+      : "";
+    el.innerHTML = `${chip}<div class="agui-bubble agui-bubble-user">${escapeHtml(text)}</div>`;
     this.container.appendChild(el);
     this._scrollBottom();
   }
@@ -99,39 +101,47 @@ export class AgUiThreadView {
     });
   }
 
+  _ensureAssistantEntry(messageId, model = "") {
+    let entry = this.messages.get(messageId);
+    if (entry) return entry;
+    const wrap = document.createElement("div");
+    wrap.className = "agui-msg agui-assistant";
+    wrap.innerHTML = `
+      <div class="agui-meta">
+        <span class="agui-agent-dot"></span>
+        <span class="agui-agent-name">${escapeHtml(model || "ArbiterMesh AI")}</span>
+        <span class="agui-stream-tag" hidden>Streaming</span>
+      </div>
+      <details class="agui-reasoning" hidden>
+        <summary><span class="agui-r-label">Thinking…</span></summary>
+        <div class="agui-reasoning-body"></div>
+      </details>
+      <div class="agui-bubble agui-bubble-assistant md-body"></div>
+    `;
+    this.container.appendChild(wrap);
+    entry = {
+      wrap,
+      raw: "",
+      startedAt: Date.now(),
+      streaming: false,
+      model: model || "ArbiterMesh AI",
+      reasoningEl: wrap.querySelector(".agui-reasoning"),
+      reasoningLabel: wrap.querySelector(".agui-r-label"),
+      reasoningBody: wrap.querySelector(".agui-reasoning-body"),
+      bodyEl: wrap.querySelector(".agui-bubble-assistant"),
+      streamTag: wrap.querySelector(".agui-stream-tag"),
+      nameEl: wrap.querySelector(".agui-agent-name"),
+    };
+    this.messages.set(messageId, entry);
+    return entry;
+  }
+
   upsertAssistantText(messageId, rawText, { streaming = false, model = "" } = {}) {
     if (!this.container) return;
+    if (!rawText && !streaming) return;
     this.onWelcomeToggle(false);
-    let entry = this.messages.get(messageId);
-    if (!entry) {
-      const wrap = document.createElement("div");
-      wrap.className = "agui-msg agui-assistant";
-      wrap.innerHTML = `
-        <div class="agui-meta">
-          <span class="agui-agent-dot"></span>
-          <span class="agui-agent-name">${escapeHtml(model || "ArbiterMesh Agent")}</span>
-          <span class="agui-stream-tag" hidden>Streaming…</span>
-        </div>
-        <details class="agui-reasoning" hidden>
-          <summary><span class="agui-r-label">Thinking…</span></summary>
-          <div class="agui-reasoning-body"></div>
-        </details>
-        <div class="agui-bubble agui-bubble-assistant md-body"></div>
-      `;
-      this.container.appendChild(wrap);
-      entry = {
-        wrap,
-        raw: "",
-        startedAt: Date.now(),
-        streaming,
-        reasoningEl: wrap.querySelector(".agui-reasoning"),
-        reasoningLabel: wrap.querySelector(".agui-r-label"),
-        reasoningBody: wrap.querySelector(".agui-reasoning-body"),
-        bodyEl: wrap.querySelector(".agui-bubble-assistant"),
-        streamTag: wrap.querySelector(".agui-stream-tag"),
-      };
-      this.messages.set(messageId, entry);
-    }
+    const entry = this._ensureAssistantEntry(messageId, model);
+    if (model && entry.nameEl) entry.nameEl.textContent = model.replace(/^models\//, "");
     entry.raw = rawText;
     entry.streaming = streaming;
     this._scheduleRender(entry);
@@ -154,8 +164,13 @@ export class AgUiThreadView {
           else if (!thinkingOpen) item.reasoningEl.removeAttribute("open");
         }
         if (item.bodyEl) {
-          const rendered = renderStreamingMarkdown(answer || (item.streaming && !reasoning ? "…" : ""), { streaming: item.streaming });
-          item.bodyEl.innerHTML = rendered;
+          const clean = answer.trim();
+          if (!clean && !item.streaming) {
+            item.wrap.remove();
+            continue;
+          }
+          const rendered = renderStreamingMarkdown(clean, { streaming: item.streaming });
+          item.bodyEl.innerHTML = `${rendered}${item.streaming ? '<span class="agui-caret" aria-hidden="true"></span>' : ""}`;
         }
         if (item.streamTag) item.streamTag.hidden = !item.streaming;
       }
@@ -168,19 +183,51 @@ export class AgUiThreadView {
 
   handleEvent(ev) {
     if (!ev || !this.container) return;
+
     if (ev.type === AG_UI_EVENTS.RUN_STARTED) {
+      this._runSawStreamedText = false;
       this.onOrbState("thinking");
-    } else if (ev.type === AG_UI_EVENTS.RUN_FINISHED) {
+      return;
+    }
+    if (ev.type === AG_UI_EVENTS.RUN_FINISHED) {
       this.onOrbState("done");
-      setTimeout(() => this.onOrbState("idle"), 1600);
-    } else if (ev.type === AG_UI_EVENTS.RUN_ERROR || ev.type === AG_UI_EVENTS.SUBAGENT_ERROR) {
+      setTimeout(() => this.onOrbState("idle"), 1400);
+      return;
+    }
+    if (ev.type === AG_UI_EVENTS.RUN_ERROR || ev.type === AG_UI_EVENTS.SUBAGENT_ERROR) {
       this.onOrbState("error");
       this.appendAssistantCard({
         title: "Agent Error",
         tone: "error",
         html: `<p class="agui-err-text">${escapeHtml(ev.message || "Execution failed.")}</p>`,
       });
-    } else if (ev.type === AG_UI_EVENTS.TOOL_CALL_START) {
+      return;
+    }
+
+    if (ev.type === AG_UI_EVENTS.REASONING_ENCRYPTED_VALUE) {
+      const keys = ev.metadata?.keys || [];
+      if (keys.length) {
+        this.appendAssistantCard({
+          title: "sly_data Private Channel",
+          tone: "info",
+          html: `<p class="small" style="margin:0;">Sealed key(s) isolated off-prompt: <code class="md-inline-code">${escapeHtml(keys.join(", "))}</code></p>`,
+        });
+      }
+      return;
+    }
+
+    if (ev.type === AG_UI_EVENTS.CUSTOM && ev.name === "agui.agent_result") {
+      // Fallback only when a model/mock didn't stream deltas directly.
+      if (!this._runSawStreamedText && ev.value?.text) {
+        this.upsertAssistantText(`res_${ev.id}`, ev.value.text, {
+          streaming: false,
+          model: ev.value.agent || "Agent",
+        });
+      }
+      return;
+    }
+
+    if (ev.type === AG_UI_EVENTS.TOOL_CALL_START) {
       this.onWelcomeToggle(false);
       this.onOrbState("tool");
       const card = document.createElement("details");
@@ -193,40 +240,54 @@ export class AgUiThreadView {
         </summary>
         <div class="agui-tool-body">
           <div class="agui-tool-sec"><span>Arguments</span><pre class="agui-tool-args">{}</pre></div>
-          <div class="agui-tool-sec"><span>Result</span><pre class="agui-tool-res">Waiting…</pre></div>
+          <div class="agui-tool-sec"><span>Result</span><pre class="agui-tool-res">Executing…</pre></div>
         </div>
       `;
       this.container.appendChild(card);
       this.tools.set(ev.toolCallId, { card, args: "" });
       this._scrollBottom();
-    } else if (ev.type === AG_UI_EVENTS.TOOL_CALL_ARGS) {
+      return;
+    }
+    if (ev.type === AG_UI_EVENTS.TOOL_CALL_ARGS) {
       const t = this.tools.get(ev.toolCallId);
       if (t) {
         t.args += ev.delta || "";
         const el = t.card.querySelector(".agui-tool-args");
         if (el) el.textContent = t.args;
       }
-    } else if (ev.type === AG_UI_EVENTS.TOOL_CALL_RESULT) {
+      return;
+    }
+    if (ev.type === AG_UI_EVENTS.TOOL_CALL_RESULT) {
       const t = this.tools.get(ev.toolCallId);
       if (t) {
         const isErr = ev.status === "error";
         t.card.className = `agui-tool-card ${isErr ? "error" : "done"}`;
         const st = t.card.querySelector(".agui-tool-status");
         const ms = ev.metadata?.durationMs ? `${ev.metadata.durationMs}ms` : "";
-        if (st) st.textContent = isErr ? `Failed ${ms}` : `Done ${ms}`.trim();
+        if (st) st.textContent = isErr ? `Error ${ms}` : `Done ${ms}`.trim();
         const resEl = t.card.querySelector(".agui-tool-res");
         if (resEl) resEl.textContent = String(ev.content || "ok");
       }
       this.onOrbState("thinking");
-    } else if (ev.type === AG_UI_EVENTS.TEXT_MESSAGE_START) {
-      this.upsertAssistantText(ev.messageId, "", { streaming: true, model: ev.metadata?.model || "" });
-    } else if (ev.type === AG_UI_EVENTS.TEXT_MESSAGE_CONTENT) {
+      return;
+    }
+
+    // Lazily create assistant bubble on the FIRST actual streamed token (no blank tool-call boxes!).
+    if (ev.type === AG_UI_EVENTS.TEXT_MESSAGE_CONTENT) {
+      this._runSawStreamedText = true;
+      const prev = this.messages.get(ev.messageId)?.raw || "";
+      this.upsertAssistantText(ev.messageId, prev + (ev.delta || ""), {
+        streaming: true,
+        model: this.messages.get(ev.messageId)?.model || ev.metadata?.model || "",
+      });
+      return;
+    }
+    if (ev.type === AG_UI_EVENTS.REASONING_MESSAGE_CONTENT) {
       const prev = this.messages.get(ev.messageId)?.raw || "";
       this.upsertAssistantText(ev.messageId, prev + (ev.delta || ""), { streaming: true });
-    } else if (ev.type === AG_UI_EVENTS.REASONING_MESSAGE_CONTENT) {
-      const prev = this.messages.get(ev.messageId)?.raw || "";
-      this.upsertAssistantText(ev.messageId, prev + (ev.delta || ""), { streaming: true });
-    } else if (ev.type === AG_UI_EVENTS.TEXT_MESSAGE_END) {
+      return;
+    }
+    if (ev.type === AG_UI_EVENTS.TEXT_MESSAGE_END) {
       const entry = this.messages.get(ev.messageId);
       if (entry) {
         entry.streaming = false;
@@ -242,9 +303,66 @@ export class AgUiThreadView {
 }
 
 /**
- * Render the VS Code Copilot-style upward model/provider popover listing ALL
- * dynamically fetched models across ALL configured keys in the vault.
+ * Live streaming multi-agent execution flow strip driven purely by real AG-UI events.
+ * Shows zero fake static nodes when idle — dynamically builds each agent/tool step
+ * as the run streams, with pulsing cyan active state and emerald completion timing.
  */
+export function mountLiveFlowStrip(container, eventBus) {
+  if (!container || !eventBus?.addEventListener) return;
+  const steps = new Map();
+
+  const renderIdle = () => {
+    container.innerHTML = `<div class="lf-idle"><span class="agui-dot emerald"></span><span>Ready · Drag a course or ask below to see live multi-agent execution</span></div>`;
+  };
+
+  const renderSteps = () => {
+    if (!steps.size) { renderIdle(); return; }
+    const nodes = [...steps.values()].map((s) => {
+      const tools = s.tools.length ? `<div class="lf-tools">${s.tools.map((t) => `<span>${escapeHtml(t)}</span>`).join("")}</div>` : "";
+      const dur = s.durationMs !== null ? `${s.durationMs}ms` : s.status === "running" ? "Live…" : "";
+      return `
+        <div class="lf-node ${s.status}">
+          <div class="lf-head">
+            <span class="lf-dot"></span>
+            <strong class="mono">${escapeHtml(s.name)}</strong>
+            <span class="lf-dur mono">${escapeHtml(dur)}</span>
+          </div>
+          ${tools}
+        </div>
+      `;
+    });
+    container.innerHTML = `<div class="lf-track">${nodes.join('<span class="lf-arrow" aria-hidden="true">→</span>')}</div>`;
+  };
+
+  renderIdle();
+
+  eventBus.addEventListener("agui", (e) => {
+    const ev = e.detail;
+    if (!ev) return;
+    if (ev.type === AG_UI_EVENTS.RUN_STARTED) {
+      steps.clear();
+      renderSteps();
+    } else if (ev.type === AG_UI_EVENTS.STEP_STARTED || ev.type === AG_UI_EVENTS.SUBAGENT_STARTED) {
+      const key = ev.stepName || "agent";
+      steps.set(key, { name: key, status: "running", durationMs: null, tools: [] });
+      renderSteps();
+    } else if (ev.type === AG_UI_EVENTS.STEP_FINISHED || ev.type === AG_UI_EVENTS.SUBAGENT_FINISHED || ev.type === AG_UI_EVENTS.SUBAGENT_ERROR) {
+      const key = ev.stepName || "agent";
+      const s = steps.get(key) || { name: key, status: "done", durationMs: null, tools: [] };
+      s.status = ev.type === AG_UI_EVENTS.SUBAGENT_ERROR ? "error" : "done";
+      s.durationMs = ev.metadata?.durationMs ?? 0;
+      steps.set(key, s);
+      renderSteps();
+    } else if (ev.type === AG_UI_EVENTS.TOOL_CALL_START) {
+      const active = [...steps.values()].reverse().find((s) => s.status === "running");
+      if (active && ev.toolCallName && !active.tools.includes(ev.toolCallName)) {
+        active.tools.push(ev.toolCallName.replace(/^website_/, ""));
+        renderSteps();
+      }
+    }
+  });
+}
+
 export function renderModelPickerPopover({ menuEl, vault, onSelect, onManageKeys }) {
   if (!menuEl) return;
   const groups = listReadyOptions(vault);
@@ -258,11 +376,11 @@ export function renderModelPickerPopover({ menuEl, vault, onSelect, onManageKeys
   ];
 
   if (!groups.length) {
-    items.push(`<div class="mp-empty">No API keys verified yet. Add Google Gemini, Otari, OpenRouter, or Azure keys to list live models.</div>`);
+    items.push(`<div class="mp-empty">No API keys configured yet. Add Google Gemini, Otari, OpenRouter, or Azure keys to list live models.</div>`);
   } else {
     for (const g of groups) {
       items.push(`<div class="mp-group-label">${escapeHtml(g.label)} <span class="mp-count">${g.models.length}</span></div>`);
-      for (const m of g.models.slice(0, 24)) {
+      for (const m of g.models.slice(0, 28)) {
         const isSelected = vault.mode !== "auto" && active?.providerId === g.providerId && active?.modelId === m.id;
         items.push(
           `<button type="button" class="mp-item${isSelected ? " active" : ""}" data-mp-provider="${escapeHtml(g.providerId)}" data-mp-model="${escapeHtml(m.id)}">
@@ -280,17 +398,9 @@ export function renderModelPickerPopover({ menuEl, vault, onSelect, onManageKeys
   menuEl.innerHTML = items.join("");
   menuEl.querySelectorAll("button").forEach((btn) => {
     btn.addEventListener("click", () => {
-      if (btn.getAttribute("data-mp-manage")) {
-        onManageKeys?.();
-      } else if (btn.getAttribute("data-mp-mode") === "auto") {
-        onSelect?.({ mode: "auto" });
-      } else {
-        onSelect?.({
-          mode: "manual",
-          providerId: btn.getAttribute("data-mp-provider"),
-          modelId: btn.getAttribute("data-mp-model"),
-        });
-      }
+      if (btn.getAttribute("data-mp-manage")) onManageKeys?.();
+      else if (btn.getAttribute("data-mp-mode") === "auto") onSelect?.({ mode: "auto" });
+      else onSelect?.({ mode: "manual", providerId: btn.getAttribute("data-mp-provider"), modelId: btn.getAttribute("data-mp-model") });
     });
   });
 }

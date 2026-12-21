@@ -338,14 +338,32 @@ export function mountVaultModal({
       : discovered.models[0].id;
     entry.selectedModel = chosen;
 
-    // Optional live chat ping confirming tool-calling/completion works on this key.
+    // Verify top ranked model; if provider returns 404 (deprecated model), probe up to 2 next candidates.
     let pingMsg = "";
     try {
-      const router = resolveEntryRouter(p.id, { ...entry, selectedModel: chosen });
-      const ping = await pingChatCompletion({ router, model: chosen, apiKey: entry.apiKey });
-      entry.verified = ping.ok;
-      entry.latencyMs = ping.latencyMs;
-      pingMsg = ping.ok ? ` · ${ping.message}` : ` · Chat ping warning: ${ping.message}`;
+      const candidates = [chosen, ...discovered.models.map((m) => m.id).filter((id) => id !== chosen)].slice(0, 3);
+      let working = null;
+      let lastErr = null;
+      for (const candidate of candidates) {
+        const router = resolveEntryRouter(p.id, { ...entry, selectedModel: candidate });
+        const ping = await pingChatCompletion({ router, model: candidate, apiKey: entry.apiKey });
+        if (ping.ok) {
+          working = { candidate, ping };
+          break;
+        }
+        lastErr = ping;
+        if (ping.status !== 404 && ping.status !== 429) break;
+      }
+      if (working) {
+        entry.selectedModel = working.candidate;
+        entry.verified = true;
+        entry.latencyMs = working.ping.latencyMs;
+        pingMsg = ` · ${working.ping.message}`;
+      } else {
+        entry.verified = false;
+        entry.latencyMs = lastErr?.latencyMs || null;
+        pingMsg = lastErr ? ` · Chat ping warning: ${lastErr.message}` : "";
+      }
     } catch (err) {
       entry.verified = false;
       pingMsg = ` · ${err.message}`;

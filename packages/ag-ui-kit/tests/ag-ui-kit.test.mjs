@@ -58,8 +58,9 @@ test("AgUiEventBus maps TraceBus events and computes RFC 6902 STATE_DELTA patche
 
   fakeTrace.dispatchEvent(new CustomEvent("event", { detail: { id: "r1", kind: "run", phase: "start" } }));
   fakeTrace.dispatchEvent(new CustomEvent("event", { detail: { id: "a1", kind: "agent", phase: "start", agent: "catalog_scout" } }));
-  fakeTrace.dispatchEvent(new CustomEvent("event", { detail: { id: "t1", kind: "mcp_call", phase: "start", method: "compute_bundle_quote", args: { seats: 3 } } }));
-  fakeTrace.dispatchEvent(new CustomEvent("event", { detail: { id: "t1", kind: "mcp_call", phase: "end", method: "compute_bundle_quote", result: { ok: true }, durationMs: 42 } }));
+  fakeTrace.dispatchEvent(new CustomEvent("event", { detail: { id: "t1", kind: "tool", phase: "start", tool: "website_evaluate_nash_arbiter", args: { seats: 3 } } }));
+  fakeTrace.dispatchEvent(new CustomEvent("event", { detail: { id: "t1", kind: "tool", phase: "end", tool: "website_evaluate_nash_arbiter", resultPreview: "{\"ok\":true}", durationMs: 42 } }));
+  fakeTrace.dispatchEvent(new CustomEvent("event", { detail: { id: "s1", kind: "sly_data_written", phase: "note", keys: ["buyer_budget_ceiling"] } }));
   fakeTrace.dispatchEvent(new CustomEvent("event", { detail: { id: "r1", kind: "run", phase: "end", durationMs: 120 } }));
 
   const types = bus.events.map((e) => e.type);
@@ -67,6 +68,7 @@ test("AgUiEventBus maps TraceBus events and computes RFC 6902 STATE_DELTA patche
   assert.ok(types.includes(AG_UI_EVENTS.SUBAGENT_STARTED));
   assert.ok(types.includes(AG_UI_EVENTS.TOOL_CALL_START));
   assert.ok(types.includes(AG_UI_EVENTS.TOOL_CALL_RESULT));
+  assert.ok(types.includes(AG_UI_EVENTS.REASONING_ENCRYPTED_VALUE));
   assert.ok(types.includes(AG_UI_EVENTS.RUN_FINISHED));
 
   const patch = diffJsonPatch({ seats: 3, winner: "A" }, { seats: 5, winner: "A", discount: 10 });

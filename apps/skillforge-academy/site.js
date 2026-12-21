@@ -85,7 +85,6 @@ export class AssistantMount {
 
       AssistantMount.vaultModal.syncSelection();
       AssistantMount.bindComposer();
-      AssistantMount.observeRuntimeReplies();
       AssistantMount.syncModelPill();
 
       const needsKey = AssistantMount.needsKey(booted.engine);

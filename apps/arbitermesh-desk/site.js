@@ -1,7 +1,8 @@
 import { App } from "./app.js";
-import { formatUsd } from "./desk-engine.js";
+import { CATALOG_COURSES, formatUsd } from "./desk-engine.js";
 import {
   AgUiThreadView,
+  mountLiveFlowStrip,
   mountNeuralOrb,
   mountVaultModal,
   renderModelPickerPopover,
@@ -10,15 +11,16 @@ import {
   listReadyOptions,
 } from "./vendor/ag-ui-kit/index.mjs";
 
+const CHAT_STORE_KEY = "am-chat-session-v4";
+const MODE_KEY = "am-agent-mode-v4";
+
 /**
- * Mounts the untouched 4-agent Neuro SAN browser runtime behind ArbiterMesh's
- * AG-UI v1.0 Workspace, floating Copilot Drawer, 3D iridescent neural orbs,
- * simultaneous Multi-Key API Vault, and VS Code Copilot-style model picker.
+ * Mounts untouched Neuro SAN browser runtime behind ArbiterMesh v4's clean
+ * right-side AI Deal Panel: live streaming AG-UI bubbles (single source of truth),
+ * dynamic event-driven multi-agent flow strip, course drag-and-drop negotiation,
+ * Assisted vs. Auto Scout mode toggle, and persistent Multi-Key API Vault.
  */
 export class AssistantMount {
-  static GREETING =
-    "I can compare all 8 SkillForge courses, evaluate multi-condition Nash bargaining against your sealed sly_data ceiling, probe live MCP endpoints, and sign ECDSA P-256 provenance receipts.";
-
   static DIALOGS = {
     commit_deal_agreement: {
       title: "Commit this verified settlement agreement?",
@@ -31,46 +33,45 @@ export class AssistantMount {
   static engine = null;
   static defaultReview = null;
   static defaultConsent = null;
-  static heroOrb = null;
-  static drawerOrb = null;
-  static wsThread = null;
-  static drawerThread = null;
+  static orb = null;
+  static threadView = null;
   static vaultModal = null;
+  static autonomyMode = "assisted"; // "assisted" | "auto"
 
   static async start() {
     const status = document.querySelector("#assistant-status");
     const siteBase = new URL("./", import.meta.url).href;
 
-    AssistantMount.bindDrawerShell();
-    AssistantMount.heroOrb = mountNeuralOrb(document.querySelector("#ws-hero-orb"), { size: 152, state: "idle" });
-    AssistantMount.drawerOrb = mountNeuralOrb(document.querySelector("#drawer-orb"), { size: 34, state: "idle" });
+    try {
+      const savedMode = localStorage.getItem(MODE_KEY);
+      if (savedMode === "auto" || savedMode === "assisted") AssistantMount.autonomyMode = savedMode;
+    } catch {}
 
-    const setOrbs = (s) => {
-      AssistantMount.heroOrb?.setState(s);
-      AssistantMount.drawerOrb?.setState(s);
-    };
+    AssistantMount.orb = mountNeuralOrb(document.querySelector("#ai-orb"), { size: 34, state: "idle" });
+    AssistantMount.bindPanelShell();
+    AssistantMount.bindDragAndDrop();
 
     const aguiBus = App.page?.aguiBus;
-    AssistantMount.wsThread = new AgUiThreadView({
-      container: document.querySelector("#ws-thread"),
+    mountLiveFlowStrip(document.querySelector("#live-flow-strip"), aguiBus);
+
+    AssistantMount.threadView = new AgUiThreadView({
+      container: document.querySelector("#agui-thread"),
       eventBus: aguiBus,
-      onOrbState: setOrbs,
+      onOrbState: (s) => AssistantMount.orb?.setState(s),
       onWelcomeToggle: (show) => {
-        const welcome = document.querySelector("#ws-welcome");
-        const thread = document.querySelector("#ws-thread");
-        if (welcome) welcome.hidden = !show;
-        if (thread) thread.hidden = show;
-      },
-    });
-    AssistantMount.drawerThread = new AgUiThreadView({
-      container: document.querySelector("#drawer-agui-thread"),
-      eventBus: aguiBus,
-      onOrbState: setOrbs,
-      onWelcomeToggle: (show) => {
-        const w = document.querySelector("#drawer-welcome");
+        const w = document.querySelector("#ai-welcome");
         if (w) w.hidden = !show;
       },
     });
+
+    if (App.page) {
+      App.page.onAskCourse = (course) => {
+        AssistantMount.openPanel();
+        const seats = App.page.engine.mandate.seats;
+        const prompt = `Analyze and negotiate the best deal for "${course.title}" (${seats} seat(s), ${course.days}d SLA, ${course.license}). Compare offers against my sealed ceiling and show a clean markdown table.`;
+        AssistantMount.dispatchPrompt(prompt, course);
+      };
+    }
 
     try {
       const { boot } = await import("./runtime/index.js");
@@ -83,7 +84,6 @@ export class AssistantMount {
       booted.engine.onActionConfirm = AssistantMount.review;
       AssistantMount.defaultConsent = booted.engine.onConsent;
       booted.engine.onConsent = AssistantMount.consent;
-      document.querySelector("#agent-app details.ns-settings")?.removeAttribute("open");
 
       if (App.page && booted.engine.trace) {
         App.page.attachTraceBus(booted.engine.trace);
@@ -93,128 +93,206 @@ export class AssistantMount {
         getEngine: () => AssistantMount.engine,
         relayOrigin: typeof location !== "undefined" ? location.origin : "",
         onRuntimeSync: ({ router, model, label }) => {
-          const inUse = document.querySelector("#ns-in-use");
-          if (inUse) inUse.textContent = `Active: ${label} · ${model} (${router})`;
           if (status) status.textContent = `${label} · ${model.replace(/^models\//, "")}`;
-          AssistantMount.syncAllModelPills();
+          AssistantMount.syncModelUi();
+          void router;
         },
-        onVaultChange: () => AssistantMount.syncAllModelPills(),
+        onVaultChange: () => AssistantMount.syncModelUi(),
         onNotify: (msg) => App.page?.notify(msg),
       });
       AssistantMount.vaultModal = vaultModal;
       if (App.page) App.page.vaultModal = vaultModal;
 
-      vaultModal.syncSelection();
-      AssistantMount.bindComposerPair("ws");
-      AssistantMount.bindComposerPair("dr");
-      AssistantMount.bindStarterChips();
-      AssistantMount.observeRuntimeReplies();
-      AssistantMount.syncAllModelPills();
+      // Persist & restore active API key across all views & reloads automatically.
+      const restored = vaultModal.syncSelection();
+      AssistantMount.bindComposer();
+      AssistantMount.bindModeToggle();
+      AssistantMount.syncModelUi();
 
-      const needsKey = AssistantMount.needsKey(booted.engine);
       if (status) {
-        status.textContent = needsKey
-          ? "Connect Gemini, Otari, or any key"
-          : "AG-UI live · 4-agent Neuro SAN active";
+        status.textContent = restored
+          ? `${restored.providerLabel} · ${restored.modelId.replace(/^models\//, "")}`
+          : "Add API key to chat live";
       }
+
+      // Restore light conversation indicator across reloads
+      try {
+        const savedMsgs = JSON.parse(sessionStorage.getItem(CHAT_STORE_KEY) || "[]");
+        if (savedMsgs.length) {
+          for (const m of savedMsgs) {
+            if (m.role === "user") AssistantMount.threadView?.appendUserMessage(m.text, m.course || null);
+          }
+        }
+      } catch {}
+
       return booted.engine;
     } catch (err) {
-      if (status) status.textContent = "Copilot offline · Studio & Audit active";
+      if (status) status.textContent = "Deal math active · AI offline";
       console.error("ArbiterMesh assistant boot failed", err);
       return null;
     }
   }
 
-  static bindDrawerShell() {
-    const drawer = document.querySelector("#am-copilot-drawer");
-    const backdrop = document.querySelector("#drawer-backdrop");
-    const fab = document.querySelector("#am-copilot-fab");
-    const topBtn = document.querySelector("#topbar-copilot-btn");
-    const closeBtn = document.querySelector("#drawer-close-btn");
-    const railVaultBtn = document.querySelector("#rail-vault-btn");
-    const topVaultBtn = document.querySelector("#topbar-provider-btn");
+  static openPanel() {
+    const layout = document.querySelector("#view-deals");
+    const panel = document.querySelector("#ai-panel");
+    const backdrop = document.querySelector("#ai-backdrop");
+    layout?.classList.remove("ai-collapsed");
+    panel?.classList.add("mobile-open");
+    if (typeof window !== "undefined" && window.innerWidth <= 1080 && backdrop) backdrop.hidden = false;
+    document.querySelector("#toggle-ai-btn")?.setAttribute("aria-expanded", "true");
+    document.querySelector("#composer-input")?.focus();
+  }
 
-    const setOpen = (open) => {
-      if (!drawer) return;
-      drawer.classList.toggle("open", open);
-      drawer.setAttribute("aria-hidden", String(!open));
-      if (backdrop) backdrop.hidden = !open;
-      fab?.setAttribute("aria-expanded", String(open));
-      topBtn?.setAttribute("aria-expanded", String(open));
-      if (open) document.querySelector("#dr-composer-input")?.focus();
+  static bindPanelShell() {
+    const layout = document.querySelector("#view-deals");
+    const panel = document.querySelector("#ai-panel");
+    const backdrop = document.querySelector("#ai-backdrop");
+    const toggleBtn = document.querySelector("#toggle-ai-btn");
+    const closeBtn = document.querySelector("#ai-close-btn");
+    const keysBtn = document.querySelector("#topbar-keys-btn");
+
+    const toggle = () => {
+      if (typeof window !== "undefined" && window.innerWidth <= 1080) {
+        const next = !panel?.classList.contains("mobile-open");
+        panel?.classList.toggle("mobile-open", next);
+        if (backdrop) backdrop.hidden = !next;
+        toggleBtn?.setAttribute("aria-expanded", String(next));
+      } else {
+        const collapsed = layout?.classList.toggle("ai-collapsed");
+        toggleBtn?.setAttribute("aria-expanded", String(!collapsed));
+      }
     };
 
-    fab?.addEventListener("click", () => setOpen(true));
-    topBtn?.addEventListener("click", () => setOpen(true));
-    closeBtn?.addEventListener("click", () => setOpen(false));
-    backdrop?.addEventListener("click", () => setOpen(false));
-    railVaultBtn?.addEventListener("click", () => AssistantMount.vaultModal?.open());
-    topVaultBtn?.addEventListener("click", () => AssistantMount.vaultModal?.open());
+    toggleBtn?.addEventListener("click", toggle);
+    closeBtn?.addEventListener("click", toggle);
+    backdrop?.addEventListener("click", () => {
+      panel?.classList.remove("mobile-open");
+      backdrop.hidden = true;
+      toggleBtn?.setAttribute("aria-expanded", "false");
+    });
+    keysBtn?.addEventListener("click", () => AssistantMount.vaultModal?.open());
+  }
 
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && drawer?.classList.contains("open")) setOpen(false);
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") {
-        e.preventDefault();
-        setOpen(!drawer?.classList.contains("open"));
+  static bindModeToggle() {
+    const btnAssisted = document.querySelector("#mode-assisted");
+    const btnAuto = document.querySelector("#mode-auto");
+    const apply = (mode) => {
+      AssistantMount.autonomyMode = mode;
+      try { localStorage.setItem(MODE_KEY, mode); } catch {}
+      btnAssisted?.classList.toggle("active", mode === "assisted");
+      btnAuto?.classList.toggle("active", mode === "auto");
+    };
+    apply(AssistantMount.autonomyMode);
+    btnAssisted?.addEventListener("click", () => { apply("assisted"); App.page?.notify("Assisted mode: asks before peer & commit calls"); });
+    btnAuto?.addEventListener("click", () => { apply("auto"); App.page?.notify("Auto Scout mode: auto-allows read-only peer discovery"); });
+  }
+
+  static bindDragAndDrop() {
+    const panel = document.querySelector("#ai-panel");
+    const overlay = document.querySelector("#drop-overlay");
+    if (!panel) return;
+    let depth = 0;
+
+    panel.addEventListener("dragenter", (e) => {
+      e.preventDefault();
+      depth += 1;
+      panel.classList.add("drop-target-active");
+      if (overlay) overlay.hidden = false;
+    });
+    panel.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+    });
+    panel.addEventListener("dragleave", () => {
+      depth = Math.max(0, depth - 1);
+      if (!depth) {
+        panel.classList.remove("drop-target-active");
+        if (overlay) overlay.hidden = true;
+      }
+    });
+    panel.addEventListener("drop", (e) => {
+      e.preventDefault();
+      depth = 0;
+      panel.classList.remove("drop-target-active");
+      if (overlay) overlay.hidden = true;
+      const courseId = e.dataTransfer?.getData("text/plain");
+      if (courseId && CATALOG_COURSES.some((c) => c.id === courseId)) {
+        App.page?.selectCourse(courseId, true);
       }
     });
   }
 
-  static syncAllModelPills() {
+  static syncModelUi() {
     const vault = loadProviderVault();
     const active = getActiveSelection(vault);
     const readyCount = listReadyOptions(vault).length;
 
-    const railLabel = document.querySelector("#rail-vault-label");
-    const railDot = document.querySelector("#rail-vault-dot");
-    if (railLabel) railLabel.textContent = readyCount ? `${readyCount} Key(s) Ready` : "API Keys Vault";
-    if (railDot) railDot.className = `agui-dot ${readyCount ? "emerald" : "amber"}`;
+    const topDot = document.querySelector("#top-keys-dot");
+    const topLabel = document.querySelector("#top-keys-label");
+    if (topDot) topDot.className = `agui-dot ${readyCount ? "emerald" : "amber"}`;
+    if (topLabel) topLabel.textContent = readyCount ? `API Keys (${readyCount})` : "API Keys";
 
-    for (const prefix of ["ws", "dr"]) {
-      const labelEl = document.querySelector(`#${prefix}-model-label`);
-      const dotEl = document.querySelector(`#${prefix}-model-dot`);
-      if (!labelEl || !dotEl) continue;
+    const mLabel = document.querySelector("#model-label");
+    const mDot = document.querySelector("#model-dot");
+    if (mLabel && mDot) {
       if (active) {
         const short = active.modelId.replace(/^models\//, "");
-        labelEl.textContent = vault.mode === "auto" ? `Auto · ${short}` : `${active.providerLabel} · ${short}`;
-        dotEl.className = "agui-dot emerald";
+        mLabel.textContent = vault.mode === "auto" ? `Auto · ${short}` : `${active.providerLabel} · ${short}`;
+        mDot.className = "agui-dot emerald";
       } else {
-        labelEl.textContent = "Connect API Key";
-        dotEl.className = "agui-dot amber";
+        mLabel.textContent = "Connect API Key";
+        mDot.className = "agui-dot amber";
       }
     }
   }
 
-  static dispatchPrompt(text) {
+  static async dispatchPrompt(text, coursePreview = null) {
     const prompt = String(text || "").trim();
     if (!prompt) return;
-    AssistantMount.wsThread?.appendUserMessage(prompt);
-    AssistantMount.drawerThread?.appendUserMessage(prompt);
 
+    AssistantMount.threadView?.appendUserMessage(prompt, coursePreview);
+    try {
+      const prev = JSON.parse(sessionStorage.getItem(CHAT_STORE_KEY) || "[]");
+      prev.push({ role: "user", text: prompt, course: coursePreview ? { title: coursePreview.title, image: coursePreview.image } : null });
+      sessionStorage.setItem(CHAT_STORE_KEY, JSON.stringify(prev.slice(-20)));
+    } catch {}
+
+    // Always re-sync the live active key before sending so multi-key switching is instant.
+    const active = AssistantMount.vaultModal?.syncSelection();
+    if (!active && AssistantMount.engine && AssistantMount.needsKey(AssistantMount.engine)) {
+      AssistantMount.threadView?.appendAssistantCard({
+        title: "API Key Needed",
+        tone: "info",
+        html: `<p class="small" style="margin:0;">Click <strong>API Keys</strong> (top bar) to paste your Google Gemini, Mozilla Otari, or any API key and dynamically load live models.</p>`,
+      });
+      return;
+    }
+
+    // Drive untouched runtime/ directly via its mounted DOM handle for 100% conformance.
     const nsInput = document.querySelector("#ns-input");
     const nsSend = document.querySelector("#ns-send");
     if (nsInput && nsSend) {
+      if (active && AssistantMount.engine) {
+        AssistantMount.engine.byokKey = active.apiKey;
+        AssistantMount.engine.routerOverride = active.router;
+        AssistantMount.engine.modelOverride = active.modelId;
+      }
       nsInput.value = prompt;
       nsInput.dispatchEvent(new Event("input", { bubbles: true }));
-      if (!nsSend.disabled) {
-        nsSend.click();
-      } else {
-        const html = `<p class="small">Click the <strong>model pill</strong> below to add your <strong>Google Gemini</strong>, <strong>Mozilla Otari</strong>, OpenAI, Claude, or Azure key and dynamically list live models.</p>`;
-        AssistantMount.wsThread?.appendAssistantCard({ title: "API Key Required", tone: "info", html });
-        AssistantMount.drawerThread?.appendAssistantCard({ title: "API Key Required", tone: "info", html });
-      }
+      if (!nsSend.disabled) nsSend.click();
     }
   }
 
-  static bindComposerPair(prefix) {
-    const input = document.querySelector(`#${prefix}-composer-input`);
-    const sendBtn = document.querySelector(`#${prefix}-send-btn`);
-    const newBtn = document.querySelector(`#${prefix}-new-chat-btn`);
-    const pickerBtn = document.querySelector(`#${prefix}-model-picker-btn`);
-    const popover = document.querySelector(`#${prefix}-model-popover`);
+  static bindComposer() {
+    const input = document.querySelector("#composer-input");
+    const sendBtn = document.querySelector("#send-btn");
+    const newBtn = document.querySelector("#new-chat-btn");
+    const pickerBtn = document.querySelector("#model-picker-btn");
+    const popover = document.querySelector("#model-popover");
 
     const send = () => {
-      AssistantMount.dispatchPrompt(input?.value);
+      void AssistantMount.dispatchPrompt(input?.value);
       if (input) { input.value = ""; input.style.height = "auto"; }
     };
     sendBtn?.addEventListener("click", send);
@@ -223,12 +301,16 @@ export class AssistantMount {
     });
     input?.addEventListener("input", () => {
       input.style.height = "auto";
-      input.style.height = `${Math.min(140, input.scrollHeight)}px`;
+      input.style.height = `${Math.min(130, input.scrollHeight)}px`;
     });
     newBtn?.addEventListener("click", () => {
       document.querySelector("#ns-newchat")?.click();
-      AssistantMount.wsThread?.clear();
-      AssistantMount.drawerThread?.clear();
+      try { sessionStorage.removeItem(CHAT_STORE_KEY); } catch {}
+      AssistantMount.threadView?.clear();
+    });
+
+    document.querySelectorAll("#ai-welcome .chip-btn").forEach((btn) => {
+      btn.addEventListener("click", () => void AssistantMount.dispatchPrompt(btn.getAttribute("data-prompt")));
     });
 
     pickerBtn?.addEventListener("click", (e) => {
@@ -243,7 +325,7 @@ export class AssistantMount {
             AssistantMount.vaultModal?.setSelection(sel);
             popover.hidden = true;
             pickerBtn.setAttribute("aria-expanded", "false");
-            AssistantMount.syncAllModelPills();
+            AssistantMount.syncModelUi();
           },
           onManageKeys: () => {
             popover.hidden = true;
@@ -264,36 +346,31 @@ export class AssistantMount {
     });
   }
 
-  static bindStarterChips() {
-    document.querySelectorAll("#ws-welcome .chip-btn, #drawer-welcome .chip-btn").forEach((btn) => {
-      btn.addEventListener("click", () => AssistantMount.dispatchPrompt(btn.getAttribute("data-prompt")));
-    });
-  }
-
-  static observeRuntimeReplies() {
-    const nsMsgs = document.querySelector("#ns-msgs");
-    if (!nsMsgs || typeof MutationObserver === "undefined") return;
-    let seenCount = nsMsgs.querySelectorAll(".ns-msg.bot").length;
-    const obs = new MutationObserver(() => {
-      const bots = nsMsgs.querySelectorAll(".ns-msg.bot");
-      if (bots.length <= seenCount) return;
-      for (let i = seenCount; i < bots.length; i++) {
-        const text = bots[i].textContent?.trim();
-        if (text && !/^To start, connect an AI provider/i.test(text)) {
-          AssistantMount.wsThread?.upsertAssistantText(`ns_bot_${i}`, text, { streaming: false, model: "ArbiterMesh Agent" });
-          AssistantMount.drawerThread?.upsertAssistantText(`ns_bot_${i}`, text, { streaming: false, model: "ArbiterMesh Agent" });
-        }
-      }
-      seenCount = bots.length;
-    });
-    obs.observe(nsMsgs, { childList: true, subtree: true, characterData: true });
-  }
-
   static needsKey(engine) {
     return !engine.mockLLM && !engine.publisherFundedLLM && (!engine.byokKey || engine.byokKey === "demo");
   }
 
   static async consent(info) {
+    // In Auto Scout mode, automatically approve read-only partner scouting while logging egress audit.
+    if (AssistantMount.autonomyMode === "auto") {
+      App.page?.recordConsent(info, "allow");
+      return true;
+    }
+    if (AssistantMount.threadView) {
+      const ok = await AssistantMount.threadView.appendHitlGate({
+        title: `Contact ${info?.peerLabel || "partner site"}?`,
+        subtitle: "Cross-origin read-only discovery via Open Agentic Web consent boundary.",
+        rows: [
+          ["Partner Origin", info?.peerOrigin || "unknown"],
+          ["Est. Tokens", String(info?.estimatedTokens ?? "~170")],
+          ["Private Ceiling", "Protected in sly_data (redacted)"],
+        ],
+        confirmLabel: "Allow",
+        declineLabel: "Decline",
+      });
+      App.page?.recordConsent(info, ok ? "allow" : "decline");
+      return ok;
+    }
     const allowed = await AssistantMount.defaultConsent(info);
     App.page?.recordConsent(info, allowed ? "allow" : "decline");
     return allowed;
@@ -314,9 +391,9 @@ export class AssistantMount {
         ["Bundle", w.title],
         ["Vendor Ask", w.askDisplay],
         ["Nash Settled", formatUsd(w.settledPriceCents)],
-        ["Private Ceiling", "Protected in sly_data (not shown)"],
+        ["Private Ceiling", "Protected in sly_data"],
         ["Delivery SLA", `${w.deliveryDays} days`],
-        ["Attribution License", w.license],
+        ["License", w.license],
       ],
     };
   }
@@ -334,11 +411,8 @@ export class AssistantMount {
     if (own && Object.hasOwn(AssistantMount.DIALOGS, items[0].action)) {
       const content = AssistantMount.dialogContent(items[0]);
       if (content.refusal) throw new Error(content.refusal);
-      const activeThread = document.querySelector("#am-copilot-drawer")?.classList.contains("open")
-        ? AssistantMount.drawerThread
-        : AssistantMount.wsThread;
-      if (activeThread) {
-        return activeThread.appendHitlGate({
+      if (AssistantMount.threadView) {
+        return AssistantMount.threadView.appendHitlGate({
           title: content.copy.title,
           subtitle: content.copy.sentence,
           rows: content.details,
@@ -346,40 +420,9 @@ export class AssistantMount {
           declineLabel: content.copy.decline,
         });
       }
-      return new Promise((resolve) => AssistantMount.openDialog(content, resolve));
+      return AssistantMount.defaultReview(items);
     }
     return AssistantMount.defaultReview(items);
-  }
-
-  static openDialog(content, resolve) {
-    const prevFocus = document.activeElement;
-    const dialog = document.createElement("dialog");
-    dialog.className = "assistant-review";
-    dialog.innerHTML = `
-      <h3 tabindex="-1">${content.copy.title}</h3>
-      <p>${content.copy.sentence}</p>
-      <dl class="review-grid">
-        ${content.details.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}
-      </dl>
-      <div class="review-actions">
-        <button type="button" class="btn btn-secondary" data-choice="no">${content.copy.decline}</button>
-        <button type="button" class="btn btn-primary" data-choice="yes">${content.copy.confirm}</button>
-      </div>
-    `;
-    let answered = false;
-    const finish = (ok) => {
-      if (answered) return;
-      answered = true;
-      dialog.close();
-      dialog.remove();
-      prevFocus?.focus?.();
-      resolve(ok);
-    };
-    dialog.querySelector('[data-choice="no"]').addEventListener("click", () => finish(false));
-    dialog.querySelector('[data-choice="yes"]').addEventListener("click", () => finish(true));
-    dialog.addEventListener("cancel", (e) => { e.preventDefault(); finish(false); });
-    document.body.appendChild(dialog);
-    dialog.showModal();
   }
 }
 
