@@ -140,6 +140,7 @@ export class AssistantMount {
       drawer.setAttribute("aria-hidden", String(!open));
       if (backdrop) backdrop.hidden = !open;
       fab?.setAttribute("aria-expanded", String(open));
+      topBtn?.setAttribute("aria-expanded", String(open));
       if (open) document.querySelector("#dr-composer-input")?.focus();
     };
 
