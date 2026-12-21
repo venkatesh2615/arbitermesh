@@ -57,6 +57,9 @@ export class AssistantMount {
 
       AssistantMount.bindStarterChips();
 
+      // Keep inline runtime settings collapsed by default since #provider-modal handles config.
+      document.querySelector("#agent-app details.ns-settings")?.removeAttribute("open");
+
       const needsKey = AssistantMount.needsKey(booted.engine);
       if (status) {
         status.textContent = needsKey

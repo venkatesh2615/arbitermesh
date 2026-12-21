@@ -245,7 +245,7 @@ export class App {
     const dateSelect = document.querySelector("#cohort-date-select");
 
     if (trackSelect) trackSelect.value = this.selectedTrackId;
-    if (seatsInput) seatsInput.value = String(this.seats);
+    if (seatsInput && document.activeElement !== seatsInput) seatsInput.value = String(this.seats);
     if (addonInput) addonInput.checked = this.includeSandboxAddon;
     if (dateSelect) {
       const cal = getLiveCalendar();
@@ -280,6 +280,10 @@ export class App {
     };
 
     trackSelect?.addEventListener("change", syncSelection);
+    seatsInput?.addEventListener("input", () => {
+      const n = Number(seatsInput.value);
+      if (Number.isInteger(n) && n >= 1 && n <= 25) syncSelection();
+    });
     seatsInput?.addEventListener("change", syncSelection);
     addonInput?.addEventListener("change", syncSelection);
     dateSelect?.addEventListener("change", syncSelection);

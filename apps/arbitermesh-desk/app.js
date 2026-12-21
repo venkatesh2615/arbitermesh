@@ -252,15 +252,15 @@ export class App {
     if (shell) shell.setAttribute("data-view", view);
 
     if (studio && audit) {
-      studio.classList.toggle("view-hidden", view === "audit");
-      audit.classList.toggle("view-hidden", view === "workspace");
+      studio.classList?.toggle("view-hidden", view === "audit");
+      audit.classList?.toggle("view-hidden", view !== "audit");
     }
     for (const [id, key] of [["#view-studio", "studio"], ["#view-workspace", "workspace"], ["#view-audit", "audit"]]) {
       const btn = document.querySelector(id);
       if (!btn) continue;
       const active = key === view;
-      btn.classList.toggle("active", active);
-      btn.setAttribute("aria-pressed", String(active));
+      btn.classList?.toggle("active", active);
+      btn.setAttribute?.("aria-pressed", String(active));
     }
   }
 
@@ -268,15 +268,14 @@ export class App {
     const shell = document.querySelector("#main-content");
     if (shell) shell.setAttribute("data-mobile-pane", pane);
     if (pane === "audit") this.setView("audit");
-    else if (pane === "studio") this.setView("studio");
+    else this.setView("studio");
     for (const [id, key] of [["#mobile-tab-studio", "studio"], ["#mobile-tab-copilot", "copilot"], ["#mobile-tab-audit", "audit"]]) {
       document.querySelector(id)?.classList.toggle("active", key === pane);
     }
   }
 
-  toggleTheme() {
-    const cur = document.documentElement?.getAttribute?.("data-theme") === "dark" ? "dark" : "light";
-    const next = cur === "dark" ? "light" : "dark";
+  applyTheme(theme, rerender = true) {
+    const next = theme === "dark" ? "dark" : "light";
     document.documentElement?.setAttribute?.("data-theme", next);
     try { localStorage.setItem("am-theme", next); } catch {}
     const btn = document.querySelector("#theme-toggle-btn");
@@ -287,8 +286,15 @@ export class App {
         ? `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>`
         : `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>`;
     }
-    this.renderFlowGraph();
-    this.renderParetoChart();
+    if (rerender) {
+      this.renderFlowGraph();
+      this.renderParetoChart();
+    }
+  }
+
+  toggleTheme() {
+    const cur = document.documentElement?.getAttribute?.("data-theme") === "dark" ? "dark" : "light";
+    this.applyTheme(cur === "dark" ? "light" : "dark", true);
   }
 
   render() {
@@ -472,13 +478,15 @@ export class App {
     const ceilColor = dark ? "#A78BFA" : "#6D28D9";
 
     const w = 680;
-    const h = 235;
-    const pad = { top: 24, right: 30, bottom: 38, left: 74 };
+    const h = 250;
+    const pad = { top: 24, right: 44, bottom: 48, left: 76 };
     const feasible = arb.evaluated.filter((o) => o.feasible && o.settledPriceCents !== null);
     const prices = arb.evaluated.map((o) => o.settledPriceCents ?? o.askCents);
     const ceiling = this.engine.privateVault.buyerCeilingCents;
-    const maxPrice = Math.max(ceiling * 1.06, ...prices, 100000);
-    const minPrice = Math.min(...prices, ceiling) * 0.84;
+    const rawMax = Math.max(ceiling, ...prices, 100000) * 1.06;
+    const maxPrice = Math.ceil(rawMax / 50000) * 50000;
+    const rawMin = Math.min(...prices, ceiling) * 0.86;
+    const minPrice = Math.max(0, Math.floor(rawMin / 50000) * 50000);
     const maxDays = Math.max(this.engine.mandate.maxDeliveryDays + 2, ...arb.evaluated.map((o) => o.deliveryDays), 10);
 
     const xOf = (days) => pad.left + (days / maxDays) * (w - pad.left - pad.right);
@@ -490,26 +498,39 @@ export class App {
       .join(" ");
 
     const ceilY = yOf(ceiling).toFixed(1);
-    const gridLines = [0.25, 0.5, 0.75, 1]
+    const gridLines = [0, 0.25, 0.5, 0.75, 1]
       .map((ratio) => {
         const y = pad.top + ratio * (h - pad.top - pad.bottom);
         const val = maxPrice - ratio * (maxPrice - minPrice);
-        return `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${w - pad.right}" y2="${y.toFixed(1)}" stroke="${axis}" stroke-opacity="0.4" stroke-dasharray="2 4"/><text x="${pad.left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="${muted}" font-family="JetBrains Mono, monospace">${formatUsd(val).replace(".00", "")}</text>`;
+        return `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${w - pad.right}" y2="${y.toFixed(1)}" stroke="${axis}" stroke-opacity="0.35" stroke-dasharray="2 4"/><text x="${pad.left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="${muted}" font-family="JetBrains Mono, monospace">${formatUsd(val).replace(".00", "")}</text>`;
+      })
+      .join("");
+
+    const xTicks = [0, 0.25, 0.5, 0.75, 1]
+      .map((ratio) => {
+        const day = Math.round(ratio * maxDays);
+        const x = xOf(day).toFixed(1);
+        return `<line x1="${x}" y1="${h - pad.bottom}" x2="${x}" y2="${h - pad.bottom + 5}" stroke="${axis}" stroke-width="1.2"/><text x="${x}" y="${h - pad.bottom + 18}" text-anchor="middle" font-size="10" fill="${muted}" font-family="JetBrains Mono, monospace">${day}d</text>`;
       })
       .join("");
 
     const dots = arb.evaluated
       .map((o, idx) => {
         const price = o.settledPriceCents ?? o.askCents;
-        const cx = xOf(o.deliveryDays).toFixed(1);
-        const cy = yOf(price).toFixed(1);
+        const cxNum = xOf(o.deliveryDays);
+        const cyNum = yOf(price);
+        const cx = cxNum.toFixed(1);
+        const cy = cyNum.toFixed(1);
         const isWin = arb.winner?.offerId === o.offerId;
         const color = isWin ? "#059669" : o.paretoOptimal ? "#0891B2" : o.feasible ? "#D97706" : "#E11D48";
+        const alignEnd = cxNum > w - pad.right - 145;
+        const labelX = alignEnd ? cxNum - 11 : cxNum + 11;
+        const anchor = alignEnd ? "end" : "start";
         return `
           <g class="chart-dot" data-offer-idx="${idx}" style="cursor:pointer;">
             ${isWin ? `<circle cx="${cx}" cy="${cy}" r="14" fill="rgba(5,150,105,0.18)" />` : ""}
             <circle cx="${cx}" cy="${cy}" r="${isWin ? 7.5 : 5.5}" fill="${color}" stroke="${dark ? "#0F1623" : "#FFFFFF"}" stroke-width="2" />
-            <text x="${Number(cx) + 11}" y="${Number(cy) + 4}" font-size="11" fill="${text}" font-weight="${isWin ? "700" : "500"}" font-family="Inter, sans-serif">${o.vendor.split(" ")[0]} · ${formatUsd(price)}</text>
+            <text x="${labelX.toFixed(1)}" y="${(cyNum + 4).toFixed(1)}" text-anchor="${anchor}" font-size="11" fill="${text}" font-weight="${isWin ? "700" : "500"}" font-family="Inter, sans-serif">${o.vendor.split(" ")[0]} · ${formatUsd(price)}</text>
           </g>
         `;
       })
@@ -517,13 +538,14 @@ export class App {
 
     svg.innerHTML = `
       ${gridLines}
+      ${xTicks}
       <line x1="${pad.left}" y1="${pad.top}" x2="${pad.left}" y2="${h - pad.bottom}" stroke="${axis}" stroke-width="1.2" />
       <line x1="${pad.left}" y1="${h - pad.bottom}" x2="${w - pad.right}" y2="${h - pad.bottom}" stroke="${axis}" stroke-width="1.2" />
       <line x1="${pad.left}" y1="${ceilY}" x2="${w - pad.right}" y2="${ceilY}" stroke="${ceilColor}" stroke-dasharray="6 4" stroke-width="1.6" />
-      <text x="${pad.left + 8}" y="${Number(ceilY) - 6}" font-size="10.5" fill="${ceilColor}" font-weight="600" font-family="Inter, sans-serif">Sealed sly_data Ceiling (${formatUsd(ceiling)} — never sent)</text>
+      <text x="${pad.left + 8}" y="${Math.max(14, Number(ceilY) - 6)}" font-size="10.5" fill="${ceilColor}" font-weight="600" font-family="Inter, sans-serif">Sealed sly_data Ceiling (${formatUsd(ceiling)} — never sent)</text>
       ${feasible.length > 1 && frontierPts ? `<polyline fill="none" stroke="#0891B2" stroke-width="2.2" stroke-dasharray="4 3" points="${frontierPts}" />` : ""}
       ${dots}
-      <text x="${w / 2}" y="${h - 10}" text-anchor="middle" font-size="11" fill="${muted}" font-family="Inter, sans-serif">Delivery SLA (Days — left is faster)</text>
+      <text x="${(pad.left + w - pad.right) / 2}" y="${h - 8}" text-anchor="middle" font-size="11" fill="${muted}" font-family="Inter, sans-serif">Delivery SLA (Days — left is faster)</text>
     `;
 
     if (tooltip && typeof svg.querySelectorAll === "function") {
@@ -684,15 +706,14 @@ export class App {
   bindDom() {
     if (typeof document === "undefined") return;
 
-    // Restore persisted theme
+    // Default to Editorial Daylight (light) unless visitor explicitly saved a choice.
+    let initialTheme = "light";
     try {
       const saved = localStorage.getItem("am-theme");
-      if (saved === "dark" || saved === "light") {
-        document.documentElement.setAttribute("data-theme", saved);
-      } else if (window.matchMedia?.("(prefers-color-scheme: dark)").matches) {
-        document.documentElement.setAttribute("data-theme", "dark");
-      }
+      if (saved === "dark" || saved === "light") initialTheme = saved;
     } catch {}
+    this.applyTheme(initialTheme, false);
+    this.setView("studio");
 
     document.querySelector("#view-studio")?.addEventListener("click", () => this.setView("studio"));
     document.querySelector("#view-workspace")?.addEventListener("click", () => this.setView("workspace"));

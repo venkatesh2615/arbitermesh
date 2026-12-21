@@ -91,7 +91,9 @@
             <span id="mcp-status-line" class="badge badge-cyan">SkillForge MCP Ready</span>
           </div>
         </div>
-        <svg id="flow-svg" class="flow-svg" viewBox="0 0 760 190" role="img" aria-label="ArbiterMesh 4-agent flow topology"></svg>
+        <div class="flow-scroll">
+          <svg id="flow-svg" class="flow-svg" viewBox="0 0 760 190" role="img" aria-label="ArbiterMesh 4-agent flow topology"></svg>
+        </div>
       </section>
 
       <!-- Procurement Mandate & Sealed Vault -->
@@ -217,8 +219,8 @@
       </section>
     </div>
 
-    <!-- Audit & Provenance Canvas (visible in Audit view and below Studio) -->
-    <div id="audit-canvas" class="audit-canvas">
+    <!-- Audit & Provenance Canvas (full-width on Audit tab) -->
+    <div id="audit-canvas" class="audit-canvas view-hidden">
       <section class="surface-card" aria-labelledby="receipt-heading">
         <div class="card-header">
           <div>

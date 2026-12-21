@@ -46,9 +46,24 @@ export function defineArbiterBadge(customElementsRef = globalThis.customElements
 
     _render() {
       const s = this._status.state;
-      const bg = s === "verified" ? "#ECFDF5" : s === "tampered" ? "#FEF2F2" : "#F8FAFC";
-      const border = s === "verified" ? "#059669" : s === "tampered" ? "#DC2626" : "#CBD5E1";
-      const fg = s === "verified" ? "#065F46" : s === "tampered" ? "#991B1B" : "#334155";
+      const bg =
+        s === "verified"
+          ? "var(--emerald-bg, #ECFDF5)"
+          : s === "tampered"
+            ? "var(--rose-bg, #FEF2F2)"
+            : "var(--bg-inset, #F1F5F9)";
+      const border =
+        s === "verified"
+          ? "var(--emerald-border, #059669)"
+          : s === "tampered"
+            ? "var(--rose-border, #DC2626)"
+            : "var(--border-strong, #CBD5E1)";
+      const fg =
+        s === "verified"
+          ? "var(--emerald, #065F46)"
+          : s === "tampered"
+            ? "var(--rose, #991B1B)"
+            : "var(--text-secondary, #334155)";
       const digest = this._receipt?.payloadDigest ? `${this._receipt.payloadDigest.slice(0, 12)}…` : "—";
       const id = this._receipt?.receiptId || "unassigned";
 

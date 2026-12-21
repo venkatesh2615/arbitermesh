@@ -33,6 +33,7 @@ export class AssistantMount {
       AssistantMount.engine = booted.engine;
       AssistantMount.defaultReview = booted.engine.onActionConfirm;
       booted.engine.onActionConfirm = AssistantMount.review;
+      document.querySelector("#agent-app details.ns-settings")?.removeAttribute("open");
       const needsKey = AssistantMount.needsKey(booted.engine);
       if (status) {
         status.textContent = needsKey
