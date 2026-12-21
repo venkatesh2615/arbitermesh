@@ -284,6 +284,9 @@ export class App {
     }
     const titleEl = document.querySelector("#am-page-title");
     if (titleEl) titleEl.textContent = VIEW_TITLES[this.currentView];
+    // Hide floating FAB on AI Workspace so it never covers the centered composer.
+    const fab = document.querySelector("#am-copilot-fab");
+    if (fab) fab.hidden = this.currentView === "workspace";
     document.querySelector("#am-rail")?.classList?.remove("mobile-open");
     document.querySelector("#rail-backdrop")?.classList?.remove("open");
   }

@@ -66,6 +66,10 @@ export class AssistantMount {
       container: document.querySelector("#drawer-agui-thread"),
       eventBus: aguiBus,
       onOrbState: setOrbs,
+      onWelcomeToggle: (show) => {
+        const w = document.querySelector("#drawer-welcome");
+        if (w) w.hidden = !show;
+      },
     });
 
     try {
@@ -260,7 +264,7 @@ export class AssistantMount {
   }
 
   static bindStarterChips() {
-    document.querySelectorAll("#ws-welcome .chip-btn").forEach((btn) => {
+    document.querySelectorAll("#ws-welcome .chip-btn, #drawer-welcome .chip-btn").forEach((btn) => {
       btn.addEventListener("click", () => AssistantMount.dispatchPrompt(btn.getAttribute("data-prompt")));
     });
   }

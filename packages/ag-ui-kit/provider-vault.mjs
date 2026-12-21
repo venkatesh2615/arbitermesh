@@ -373,7 +373,7 @@ export async function pingChatCompletion({ router, model, apiKey = "", fetchImpl
 const emptyVault = () => ({
   version: 2,
   mode: "manual", // "manual" | "auto"
-  activeProviderId: "otari",
+  activeProviderId: "gemini",
   activeModelId: "",
   entries: {},
 });
