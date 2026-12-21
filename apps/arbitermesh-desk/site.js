@@ -1,21 +1,21 @@
 import { App } from "./app.js";
 import { formatUsd } from "./desk-engine.js";
-import { mountProviderDock } from "./provider-config.js";
+import { mountProviderModal } from "./provider-config.js";
 
 /**
- * Mounts the Neuro SAN browser runtime on ArbiterMesh Desk, attaches live TraceBus
- * observability, enforces custom confirmation modals for irreversible deal commits,
- * and audits cross-origin consent payloads via sly-guard.
+ * Mounts the untouched Neuro SAN browser runtime inside ArbiterMesh's AG-UI dock,
+ * connects the clickable 7-provider settings modal, wires live TraceBus updates,
+ * and enforces human confirmation dialogs before irreversible settlements.
  */
 export class AssistantMount {
   static GREETING =
-    "I can evaluate vendor offers against your sealed budget ceiling via deterministic Nash bargaining, query SkillForge Academy across origins or via MCP, and commit verified provenance agreements.";
+    "I can evaluate multi-condition deals against your sealed sly_data budget ceiling, query SkillForge Academy over CORS or Streamable HTTP MCP, and issue signed ECDSA P-256 provenance receipts.";
 
   static DIALOGS = {
     commit_deal_agreement: {
       title: "Commit this verified settlement agreement?",
       sentence:
-        "We will finalize this multi-condition agreement and issue a signed ECDSA P-256 AI Commons Provenance Receipt.",
+        "Confirming issues a hash-chained ECDSA P-256 AI Commons Provenance Receipt for the deal below.",
       confirm: "Commit & sign receipt",
       decline: "Keep reviewing",
     },
@@ -45,31 +45,28 @@ export class AssistantMount {
         AssistantMount.bindBreadcrumbs(booted.engine.trace);
       }
 
-      mountProviderDock({
+      const providerModal = mountProviderModal({
         getEngine: () => AssistantMount.engine,
-        onSynced: ({ providerId, model }) => {
-          if (status) {
-            status.textContent = `Connected to ${providerId} (${model}).`;
-          }
+        onSynced: ({ label, model }) => {
+          if (status) status.textContent = `Connected: ${label} (${model})`;
           AssistantMount.greet();
         },
+        onNotify: (msg) => App.page?.notify(msg),
       });
+      if (App.page) App.page.providerModal = providerModal;
+
       AssistantMount.bindStarterChips();
 
       const needsKey = AssistantMount.needsKey(booted.engine);
       if (status) {
         status.textContent = needsKey
-          ? "Connect Mozilla Otari or BYOK in AI model settings below (zero-key workbench is active on the left)."
-          : "4-agent Neuro SAN runtime connected.";
+          ? "Click the provider pill above to connect Otari, OpenAI, Claude, Gemini, or Azure."
+          : "4-agent Neuro SAN runtime active.";
       }
-      if (!needsKey) {
-        AssistantMount.greet();
-      }
+      if (!needsKey) AssistantMount.greet();
       return booted.engine;
     } catch (err) {
-      if (status) {
-        status.textContent = "Assistant unavailable; interactive zero-key workbench and eval suite remain active.";
-      }
+      if (status) status.textContent = "Copilot offline; zero-key Studio & Audit remain active.";
       console.error("ArbiterMesh assistant boot failed", err);
       return null;
     }
@@ -87,13 +84,9 @@ export class AssistantMount {
     trace.addEventListener("event", (event) => {
       const ev = event.detail;
       if (ev.kind === "agent" && ev.phase === "start" && ev.agent) {
-        for (const c of crumbs) {
-          c.el?.classList.toggle("active", c.id === ev.agent);
-        }
+        for (const c of crumbs) c.el?.classList.toggle("active", c.id === ev.agent);
       } else if (ev.kind === "run" && ev.phase === "end") {
-        for (const c of crumbs) {
-          c.el?.classList.toggle("active", c.id === "deal_coordinator");
-        }
+        for (const c of crumbs) c.el?.classList.toggle("active", c.id === "deal_coordinator");
       }
     });
   }
@@ -108,11 +101,8 @@ export class AssistantMount {
         if (!input || !prompt) return;
         input.value = prompt;
         input.dispatchEvent(new Event("input", { bubbles: true }));
-        if (send && !send.disabled) {
-          send.click();
-        } else {
-          input.focus();
-        }
+        if (send && !send.disabled) send.click();
+        else input.focus();
       });
     }
   }
@@ -130,9 +120,7 @@ export class AssistantMount {
     const copy = AssistantMount.DIALOGS[item.action];
     const args = item.arguments || {};
     const check = App.page ? App.page.checkCommit(args) : { ok: false, reason: "Desk not initialized." };
-    if (!check.ok) {
-      return { refusal: check.reason };
-    }
+    if (!check.ok) return { refusal: check.reason };
     const offer = check.offer;
     return {
       copy,
@@ -143,7 +131,7 @@ export class AssistantMount {
         ["Bundle", offer.title],
         ["Settled Price", formatUsd(offer.settledPriceCents)],
         ["Savings vs Ask", offer.savingsDisplay],
-        ["Private Ceiling", "Protected in sly_data (never sent to LLM or peer)"],
+        ["Private Ceiling", "Protected in sly_data (never sent)"],
         ["Delivery SLA", `${offer.deliveryDays} days`],
         ["Attribution", offer.license],
       ],
@@ -186,12 +174,8 @@ export class AssistantMount {
       heading.focus();
     }
     const answer = await answerPromise;
-    if (App.page) {
-      App.page.recordConsent(info, answer);
-    }
-    if (!typingInForm) {
-      document.querySelector("#ns-input")?.focus();
-    }
+    if (App.page) App.page.recordConsent(info, answer);
+    if (!typingInForm) document.querySelector("#ns-input")?.focus();
     return answer;
   }
 
@@ -201,17 +185,17 @@ export class AssistantMount {
     dialog.className = "assistant-review";
     dialog.innerHTML = `
       <h3 tabindex="-1">${content.copy.title}</h3>
-      <p>${content.copy.sentence}</p>
+      <p class="muted small" style="margin:0;">${content.copy.sentence}</p>
       <dl class="review-grid">
         ${content.details.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}
       </dl>
-      <details class="review-tech">
-        <summary>Technical details</summary>
-        <pre>${JSON.stringify({ action: content.action, arguments: content.arguments }, null, 2)}</pre>
+      <details class="small muted">
+        <summary style="cursor:pointer;">Technical details</summary>
+        <pre class="mono" style="margin-top:6px;padding:8px;background:var(--bg-inset);border-radius:6px;overflow:auto;">${JSON.stringify({ action: content.action, arguments: content.arguments }, null, 2)}</pre>
       </details>
       <div class="review-actions">
-        <button type="button" data-choice="decline" class="btn-secondary">${content.copy.decline}</button>
-        <button type="button" data-choice="confirm" class="btn-danger">${content.copy.confirm}</button>
+        <button type="button" data-choice="decline" class="btn btn-secondary">${content.copy.decline}</button>
+        <button type="button" data-choice="confirm" class="btn btn-danger">${content.copy.confirm}</button>
       </div>
     `;
     document.body.appendChild(dialog);

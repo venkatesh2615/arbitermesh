@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>SkillForge Academy — Open Agentic Catalog &amp; MCP Provider</title>
   <link rel="agent-manifest" type="application/json" href="/agent-manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -77,16 +80,16 @@
       </div>
     </section>
 
-    <aside class="assistant-shell">
-      <div class="card">
-        <h2>SkillForge Agent Assistant</h2>
-        <p id="assistant-status" class="muted">Starting Neuro SAN browser runtime…</p>
-        <div id="agent-app">
-          <div data-ns-slot="header"></div>
-          <div data-ns-slot="chat"></div>
-          <div data-ns-slot="agents"></div>
-          <div data-ns-slot="settings"></div>
-        </div>
+    <aside class="assistant-shell" aria-label="SkillForge Agent Assistant">
+      <div class="dock-head">
+        <strong>SkillForge Copilot</strong>
+        <p id="assistant-status" role="status" aria-live="polite">Starting Neuro SAN browser runtime…</p>
+      </div>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div data-ns-slot="chat"></div>
+        <div data-ns-slot="agents"></div>
+        <div data-ns-slot="settings"></div>
       </div>
     </aside>
   </main>
