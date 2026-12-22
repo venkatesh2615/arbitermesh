@@ -191,3 +191,49 @@ test("Provider prefix detection and stateless Azure /api/llm-relay enforce allow
   assert.equal(captured.init.headers["api-key"], "azure-secret");
   assert.equal(captured.init.headers.Authorization, undefined);
 });
+
+test("research_catalog_portfolio, simulate_bundle_scenarios, sensitivity math, and research snapshot never leak private values", async () => {
+  const { manifest, network } = await loadNetwork();
+  const registry = new ActionRegistry();
+  const scope = { base: BASE, network: NETWORK_NAME };
+  await registerActions({ register: registry.register.bind(registry, scope) });
+  const ctx = {
+    network,
+    manifest,
+    actions: registry,
+    baseOrigin: BASE,
+    displayOrigin: new URL(BASE).host,
+    trace: new TraceBus(),
+    isTop: true,
+    frontMan: network.findFrontMan(),
+    history: [],
+    llm: new ScriptedModel([]),
+    confirmWebsiteActions: async () => true,
+    slyData: { buyer_budget_ceiling: 520000, cost_center_code: "CC-AI-LAB-2026" },
+  };
+  const frontTools = (await buildToolTable(ctx, network.getAgentSpec("deal_coordinator"))).toolByName;
+  const auditorTools = (await buildToolTable(ctx, network.getAgentSpec("terms_auditor"))).toolByName;
+
+  const snap = await dispatchToolCall(ctx, frontTools.get("website_get_desk_state"), { detail: "research", includeCatalogIndex: true });
+  assert.equal(snap.status, "succeeded");
+  assert.equal(snap.result.catalogIndex.length, 24);
+  assert.ok(snap.result.activeCourseDossier?.complianceMappings?.length >= 2);
+
+  const port = await dispatchToolCall(ctx, frontTools.get("website_research_catalog_portfolio"), { query: "security", limit: 3 });
+  assert.equal(port.status, "succeeded");
+  assert.ok(port.result.detailedCount >= 1);
+
+  const sim = await dispatchToolCall(ctx, auditorTools.get("website_simulate_bundle_scenarios"), { seatCounts: [1, 3, 5] });
+  assert.equal(sim.status, "succeeded");
+  assert.equal(sim.result.scenarios.length, 3);
+
+  const arb = await dispatchToolCall(ctx, auditorTools.get("website_evaluate_nash_arbiter"), { includeSensitivity: true });
+  assert.equal(arb.status, "succeeded");
+  assert.ok(arb.result.sensitivity?.winnerBreakdown);
+  assert.equal(arb.result.sensitivity?.scenarios?.length, 4);
+
+  const combined = JSON.stringify([snap.result, port.result, sim.result, arb.result]);
+  assert.equal(combined.includes("520000"), false);
+  assert.equal(combined.includes("CC-AI-LAB-2026"), false);
+  assert.equal(combined.includes("floorCents"), false);
+});

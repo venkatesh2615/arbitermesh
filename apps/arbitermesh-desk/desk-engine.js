@@ -1,5 +1,6 @@
 import {
   DEFAULT_WEIGHTS_BPS,
+  analyzeArbitrationSensitivity,
   arbitrateBundle,
 } from "./vendor/arbiter-kit/nash-arbiter.mjs";
 import {
@@ -18,10 +19,17 @@ import {
   COURSES,
   COURSE_GROUPS,
   DIFFICULTY_LEVELS,
+  ENTERPRISE_TERMS,
+  LICENSE_OBLIGATIONS,
   OPEN_LICENSES,
   TRACKS,
+  VENDOR_PROFILES,
+  buildCompactCatalogIndex,
+  buildCourseDossier,
   buildPeerOffers,
+  buildPortfolioResearch,
   computeDeterministicQuote,
+  computePublicQuote,
   formatUsd,
   queryCourses,
 } from "./vendor/catalog-kit/index.mjs";
@@ -154,12 +162,12 @@ export class DeskEngine {
   }
 
   /**
-   * Public read-only snapshot safe for LLM prompts and cross-origin bridge reads.
-   * Deliberately excludes raw `buyerCeilingCents` and `costCenterCode`.
+   * Public read-only snapshot safe for model context and cross-origin bridge reads.
+   * Excludes raw `buyerCeilingCents` and `costCenterCode`.
    */
-  publicSnapshot(pageFacts = {}) {
+  publicSnapshot(pageFacts = {}, { detail = "research", includeCatalogIndex = true } = {}) {
     const now = new Date();
-    return {
+    const base = {
       version: this.version,
       todayIso: now.toISOString().slice(0, 10),
       mandate: {
@@ -169,6 +177,7 @@ export class DeskEngine {
         maxDeliveryDays: this.mandate.maxDeliveryDays,
         requireOpenLicense: this.mandate.requireOpenLicense,
         weightsBps: { ...this.mandate.weightsBps },
+        liveQuoteSynced: Boolean(this.mandate.skillforgeLiveQuote),
       },
       vaultConfigured: this.privateVault.buyerCeilingCents > 0,
       shortlistedOfferId: this.shortlistedOfferId,
@@ -176,6 +185,114 @@ export class DeskEngine {
       receiptCount: this.receipts.length,
       latestReceiptId: this.receipts[0]?.receiptId || null,
       pageFacts,
+    };
+
+    if (detail !== "research") return base;
+
+    return {
+      ...base,
+      activeCourseDossier: buildCourseDossier(this.mandate.trackId, {
+        seats: this.mandate.seats,
+        includeSandboxAddon: this.mandate.includeSandboxAddon,
+      }),
+      vendorProfiles: VENDOR_PROFILES,
+      licenseObligations: LICENSE_OBLIGATIONS,
+      enterpriseTerms: ENTERPRISE_TERMS,
+      recentReceipts: this.receipts.slice(0, 5).map((r) => ({
+        receiptId: r.receiptId,
+        vendor: r.settlement?.vendor,
+        settledDisplay: formatUsd(r.settlement?.settledPriceCents || 0),
+        license: r.settlement?.license,
+        payloadDigest: r.integrity?.payloadDigest,
+        createdAt: r.createdAt,
+      })),
+      recentConsentDecisions: this.consentLog.slice(-5).map((c) => ({
+        origin: c.origin,
+        label: c.label,
+        decision: c.decision,
+        timestamp: c.timestamp,
+      })),
+      ...(includeCatalogIndex ? { catalogIndex: buildCompactCatalogIndex() } : {}),
+    };
+  }
+
+  /**
+   * Run deterministic sensitivity analysis across SLA and licensing constraints.
+   */
+  analyzeSensitivity(args = {}, customVault = null) {
+    const vault = customVault ? { ...this.privateVault, ...customVault } : this.privateVault;
+    const mandate = {
+      ...this.mandate,
+      ...(args.maxDeliveryDays !== undefined ? { maxDeliveryDays: args.maxDeliveryDays } : {}),
+      ...(args.requireOpenLicense !== undefined ? { requireOpenLicense: Boolean(args.requireOpenLicense) } : {}),
+      ...(args.weightsBps ? { weightsBps: args.weightsBps } : {}),
+    };
+    const offers = buildCandidateOffers(mandate);
+    return analyzeArbitrationSensitivity(offers, mandate, vault);
+  }
+
+  /**
+   * Simulate deterministic seat-tier pricing and feasibility without exposing raw ceiling.
+   */
+  simulateBundleScenarios({ trackId, seatCounts, includeSandboxAddon } = {}, customVault = null) {
+    const targetTrackId = trackId || this.mandate.trackId;
+    const course = COURSES.find((c) => c.id === targetTrackId);
+    if (!course) return { ok: false, reason: `Unknown track "${targetTrackId}".`, field: "trackId" };
+    const useAddon = includeSandboxAddon === undefined ? this.mandate.includeSandboxAddon : Boolean(includeSandboxAddon);
+    const vault = customVault ? { ...this.privateVault, ...customVault } : this.privateVault;
+    const rawCounts = Array.isArray(seatCounts) && seatCounts.length ? seatCounts : [1, 2, 3, 5, 8];
+    const counts = [...new Set(rawCounts.map((n) => Math.trunc(Number(n))).filter((n) => n >= 1 && n <= 25))].sort((a, b) => a - b).slice(0, 8);
+
+    const scenarios = counts.map((seats) => {
+      const pub = computePublicQuote(course.id, seats, useAddon, { compareTierUpgrade: true });
+      if (!pub.ok) {
+        return { seats, available: false, reason: pub.reason };
+      }
+      const offers = buildPeerOffers(course, seats, useAddon, null, this.mandate.skillforgeOrigin);
+      const arb = arbitrateBundle(offers, { ...this.mandate, trackId: course.id, seats, includeSandboxAddon: useAddon }, vault);
+      return {
+        seats,
+        available: true,
+        discountPercent: pub.quote.discountPercent,
+        publicAskDisplay: pub.quote.askDisplay,
+        effectivePerSeatDisplay: pub.quote.effectivePerSeatDisplay,
+        feasibleUnderPrivateBudget: Boolean(arb.winner),
+        bestVendor: arb.winner?.vendor || "None",
+        settledDisplay: arb.winner?.settledDisplay || "No deal",
+        savingsDisplay: arb.winner?.savingsDisplay || "$0.00",
+        nextTierUpgrade: pub.quote.nextTierUpgrade || null,
+      };
+    });
+
+    return {
+      ok: true,
+      trackId: course.id,
+      title: course.title,
+      includeSandboxAddon: useAddon,
+      deliveryDays: course.deliveryDays,
+      license: course.license,
+      seatsAvailable: course.seatsAvailable,
+      scenarios,
+      enterpriseTerms: ENTERPRISE_TERMS,
+    };
+  }
+
+  /**
+   * Assemble deep multi-track research dossiers + compact catalog index.
+   */
+  researchPortfolio(args = {}) {
+    return {
+      ok: true,
+      ...buildPortfolioResearch({
+        query: args.query || "",
+        group: args.group || "",
+        difficulty: args.difficulty || "",
+        license: args.license || "",
+        compareTrackIds: args.compareTrackIds || [],
+        seats: args.seats ?? this.mandate.seats,
+        includeSandboxAddon: args.includeSandboxAddon ?? this.mandate.includeSandboxAddon,
+        limit: args.limit ?? 6,
+      }),
     };
   }
 

@@ -9,7 +9,7 @@ import {
   DIFFICULTY_LEVELS,
   OPEN_LICENSES,
   TRACKS,
-  computeDeterministicQuote,
+  computePublicQuote,
   formatUsd,
   queryCourses,
 } from "../catalog.js";
@@ -133,7 +133,6 @@ async function executeTool(name, args) {
       durationHours: t.durationHours,
       askCents: t.askCents,
       askDisplay: formatUsd(t.askCents),
-      floorCents: t.floorCents,
       deliveryDays: t.deliveryDays,
       seatsAvailable: t.seatsAvailable,
       license: t.license,
@@ -155,7 +154,9 @@ async function executeTool(name, args) {
   }
 
   if (name === "compute_bundle_quote") {
-    const res = computeDeterministicQuote(args?.trackId, args?.seats, Boolean(args?.includeSandboxAddon));
+    const res = computePublicQuote(args?.trackId, args?.seats, Boolean(args?.includeSandboxAddon), {
+      compareTierUpgrade: true,
+    });
     if (!res.ok) return { ok: false, error: res.reason };
     const digest = await sha256Short(JSON.stringify(res.quote));
     return { ok: true, quote: res.quote, quoteDigest: digest };

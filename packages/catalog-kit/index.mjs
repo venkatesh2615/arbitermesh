@@ -11,6 +11,7 @@ export {
 export {
   buildPeerOffers,
   computeDeterministicQuote,
+  computePublicQuote,
   formatDatePair,
   formatUsd,
   getLiveCalendar,
@@ -20,3 +21,11 @@ export {
   normalizeGroupName,
   queryCourses,
 } from "./query.mjs";
+export {
+  ENTERPRISE_TERMS,
+  LICENSE_OBLIGATIONS,
+  VENDOR_PROFILES,
+  buildCompactCatalogIndex,
+  buildCourseDossier,
+  buildPortfolioResearch,
+} from "./research.mjs";

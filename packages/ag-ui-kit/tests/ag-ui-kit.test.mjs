@@ -303,3 +303,24 @@ test("AgUiEventBus ingests all 13 stream events with dual-source dedupe and tele
   assert.equal(telemetry.estimated, true);
   assert.ok(telemetry.inputTokens > 0);
 });
+
+test("markdown tables include Expand button and AgUiEventBus computes full-context telemetry breakdown", () => {
+  const html = renderStreamingMarkdown("| Vendor | Price |\n| --- | --- |\n| SkillForge | $4,647.50 |");
+  assert.match(html, /md-table-expand-btn/);
+  assert.match(html, /md-table-block/);
+
+  const bus = new AgUiEventBus({ frontAgent: "deal_coordinator" });
+  bus.beginTurn("Compare top 3 courses");
+  bus.setContextBaseline({ systemChars: 4000, toolSchemaChars: 4000, historyChars: 1200 });
+  bus.emit(AG_UI_EVENTS.TEXT_MESSAGE_START, { messageId: "m1" });
+  bus.emit(AG_UI_EVENTS.TOOL_CALL_RESULT, { toolCallId: "t1", toolCallName: "get_desk_state", content: "x".repeat(500), metadata: { rawBytes: 12000 } });
+  bus.emit(AG_UI_EVENTS.TEXT_MESSAGE_CONTENT, { messageId: "m1", delta: "a".repeat(800) });
+  const stats = bus.finalizeTurnTelemetry({ model: "gemini-flash-lite-latest" });
+  assert.equal(stats.estimated, true);
+  assert.equal(stats.sourceLabel, "Full-context est.");
+  assert.equal(stats.breakdown.systemTokens, 2000);
+  assert.equal(stats.breakdown.toolContextTokens, 3000);
+  assert.equal(stats.breakdown.historyTokens, 300);
+  assert.ok(stats.inputTokens > 5000);
+  assert.equal(stats.outputTokens, 200);
+});

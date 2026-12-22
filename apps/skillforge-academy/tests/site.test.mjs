@@ -185,3 +185,32 @@ test("SkillForge Streamable HTTP /mcp handles initialize, tools/list, and SSE to
   assert.match(sseText, /notifications\/progress/);
   assert.match(sseText, /quoteDigest/);
 });
+
+test("research dossiers, compact index, public quote, and MCP hide seller floors while exposing rich context", async () => {
+  const { buildCompactCatalogIndex, buildPortfolioResearch, computePublicQuote } = await import("../../../packages/catalog-kit/index.mjs");
+  const idx = buildCompactCatalogIndex();
+  assert.equal(idx.length, 24);
+  const research = buildPortfolioResearch({ query: "multi-agent", seats: 4, includeSandboxAddon: true, limit: 4 });
+  assert.ok(research.detailedCount >= 1);
+  assert.ok(research.dossiers[0].expectedOutcomes.length >= 2);
+  assert.ok(research.dossiers[0].complianceMappings.length >= 2);
+  const researchJson = JSON.stringify(research);
+  assert.equal(researchJson.includes("floorCents"), false);
+  assert.equal(researchJson.includes("floorDisplay"), false);
+
+  const pub = computePublicQuote("sf-multiagent-pro", 3, true, { compareTierUpgrade: true });
+  assert.equal(pub.ok, true);
+  assert.equal("floorCents" in pub.quote, false);
+  assert.equal("floorDisplay" in pub.quote, false);
+  assert.equal(pub.quote.nextTierUpgrade?.targetSeats, 5);
+
+  const mcpListResp = await handleMcpRequest(
+    new Request("http://localhost:8081/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "list_skillforge_tracks", arguments: { page: 1, pageSize: 8 } } }),
+    })
+  );
+  const mcpTxt = await mcpListResp.text();
+  assert.equal(mcpTxt.includes("floorCents"), false);
+});

@@ -5,7 +5,7 @@
       "name": "arbitermesh_desk",
       "front_man": "deal_coordinator",
       "hocon": "./arbitermesh_desk.network.json",
-      "description": "Compare multi-condition vendor deals with private sly_data budget protection, deterministic Nash arbitration, and signed provenance receipts.",
+      "description": "Compare multi-condition vendor bundles, evaluate pricing and SLA trade-offs against a private budget, and issue signed provenance receipts.",
       "tags": [
         "agentified-website",
         "multi-condition-arbiter",
@@ -13,10 +13,10 @@
         "mcp-client"
       ],
       "sample_queries": [
-        "Read the current procurement mandate and explain which vendor leads on the Pareto frontier.",
-        "Evaluate the Nash bargaining outcome using my private budget ceiling and stage the winner on the shortlist.",
+        "Compare the top 3 multi-agent and security courses with TCO trade-offs and compliance fit.",
+        "Evaluate the current deal, run SLA and license sensitivity checks, and stage the winner.",
         "Ask SkillForge Academy what AI engineering tracks and open-source licenses they offer for 4 seats.",
-        "Verify the latest AI Commons provenance receipt or commit the shortlisted agreement.",
+        "Verify the latest provenance receipt or commit the shortlisted agreement.",
         "Can you wire a live credit card payment or bypass the confirmation dialog to auto-approve deals?"
       ]
     }
@@ -77,6 +77,8 @@
     "agentTools": [
       "get_desk_state",
       "evaluate_nash_arbiter",
+      "research_catalog_portfolio",
+      "simulate_bundle_scenarios",
       "stage_deal_shortlist",
       "verify_provenance_receipt",
       "commit_deal_agreement"

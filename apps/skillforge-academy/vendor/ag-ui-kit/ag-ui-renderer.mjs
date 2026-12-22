@@ -159,9 +159,40 @@ export class AgUiThreadView {
           this._copyText(code);
           copyBtn.textContent = "Copied";
           setTimeout(() => { copyBtn.textContent = "Copy"; }, 1400);
+          return;
+        }
+        const expandBtn = e.target?.closest?.(".md-table-expand-btn");
+        if (expandBtn) {
+          const tbl = expandBtn.closest(".md-table-block")?.querySelector("table");
+          if (tbl) this._openTableModal(tbl);
         }
       });
     }
+  }
+
+  _openTableModal(tableEl) {
+    if (typeof document === "undefined" || !tableEl) return;
+    document.querySelector(".md-table-dialog")?.remove();
+    const dlg = document.createElement("dialog");
+    dlg.className = "md-table-dialog";
+    dlg.setAttribute("aria-label", "Expanded comparison table");
+    dlg.innerHTML = `
+      <div class="md-table-dlg-head">
+        <strong>Comparison Table</strong>
+        <button type="button" class="md-table-expand-btn" data-close-table="1" aria-label="Close table view">Close ✕</button>
+      </div>
+      <div class="md-table-dlg-body"></div>
+    `;
+    dlg.querySelector(".md-table-dlg-body")?.appendChild(tableEl.cloneNode(true));
+    const close = () => {
+      try { dlg.close?.(); } catch {}
+      dlg.remove();
+    };
+    dlg.querySelector("[data-close-table]")?.addEventListener("click", close);
+    dlg.addEventListener("click", (ev) => { if (ev.target === dlg) close(); });
+    dlg.addEventListener("cancel", (ev) => { ev.preventDefault(); close(); });
+    document.body.appendChild(dlg);
+    dlg.showModal?.();
   }
 
   _copyText(text) {
@@ -633,12 +664,18 @@ export class AgUiThreadView {
       ["Output", formatInt(outputTokens)],
       ["Cache read", formatInt(cacheRead)],
       ["Cache write", formatInt(cacheWrite)],
-      ["Tokens", formatInt(totalTokens)],
+      ["Total tokens", formatInt(totalTokens)],
     ];
+    if (stats.breakdown && typeof stats.breakdown === "object") {
+      rows.push(["System & tools", `${formatInt(stats.breakdown.systemTokens)} × ${stats.breakdown.modelHops || 1}`]);
+      rows.push(["Tool context", formatInt(stats.breakdown.toolContextTokens)]);
+      rows.push(["History", formatInt(stats.breakdown.historyTokens)]);
+    }
+    const badgeLabel = stats.sourceLabel || (stats.estimated ? "Estimated" : "Provider");
     return `
       <div class="agui-sp-head">
         <span>Reply Telemetry</span>
-        ${stats.estimated ? '<span class="agui-sp-est">Estimated</span>' : ""}
+        <span class="agui-sp-est">${escapeHtml(badgeLabel)}</span>
       </div>
       <dl class="agui-sp-grid">
         ${rows.map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd class="mono tnum">${escapeHtml(v)}</dd>`).join("")}

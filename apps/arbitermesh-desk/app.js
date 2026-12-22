@@ -115,18 +115,39 @@ export class App {
     };
   }
 
-  getPublicState(_slyData = {}) {
+  getPublicState(_slyData = {}, args = {}) {
     const facts = typeof document !== "undefined" ? App.factsIn(document) : {};
-    return this.engine.publicSnapshot(facts);
+    return this.engine.publicSnapshot(facts, {
+      detail: args?.detail === "summary" ? "summary" : "research",
+      includeCatalogIndex: args?.includeCatalogIndex !== false,
+    });
   }
 
   runArbiterReadOnly(args = {}, customVault = null) {
     if (args.maxDeliveryDays !== undefined) this.engine.mandate.maxDeliveryDays = args.maxDeliveryDays;
     if (args.requireOpenLicense !== undefined) this.engine.mandate.requireOpenLicense = Boolean(args.requireOpenLicense);
+    if (args.weightsBps && typeof args.weightsBps === "object") {
+      this.engine.mandate.weightsBps = { ...this.engine.mandate.weightsBps, ...args.weightsBps };
+    }
     const arb = this.engine.recompute(customVault);
+    const includeSensitivity = args.includeSensitivity !== false;
+    const sensitivity = includeSensitivity ? this.engine.analyzeSensitivity(args, customVault) : null;
     this.aguiBus.emitStateDelta({ version: this.engine.version, winner: arb.winner?.offerId || null });
     this.render();
-    return { ok: true, version: this.engine.version, arbitration: arb };
+    return {
+      ok: true,
+      version: this.engine.version,
+      arbitration: arb,
+      ...(sensitivity ? { sensitivity } : {}),
+    };
+  }
+
+  researchPortfolio(args = {}) {
+    return this.engine.researchPortfolio(args);
+  }
+
+  simulateScenarios(args = {}, customVault = null) {
+    return this.engine.simulateBundleScenarios(args, customVault);
   }
 
   stageShortlist(args = {}) {

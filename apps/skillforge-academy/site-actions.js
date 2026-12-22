@@ -1,34 +1,54 @@
 import { App } from "./app.js";
-import { TRACKS, computeDeterministicQuote } from "./catalog.js";
+import {
+  ENTERPRISE_TERMS,
+  LICENSE_OBLIGATIONS,
+  TRACKS,
+  buildCompactCatalogIndex,
+  buildCourseDossier,
+  computePublicQuote,
+} from "./catalog.js";
 
 const TRACK_IDS = TRACKS.map((t) => t.id);
 
 /**
- * Registers SkillForge Academy's page-local actions with the Neuro SAN browser runtime.
- *
- * :param actions: Runtime ActionRegistry instance.
+ * Registers SkillForge Academy's page-local actions with the browser agent runtime.
  */
 export function registerActions(actions) {
   actions.register({
     name: "get_catalog_state",
     description:
-      "Read SkillForge Academy tracks, today's date, upcoming cohort dates, current selection version, holds, and page policies. Changes nothing. Call before answering catalog or pricing questions.",
+      "Read SkillForge Academy's live catalog, today's date, upcoming cohort dates, selection version, saved holds, and page policies. Pass detail 'research' (default) to include the selected track dossier, licensing obligations, enterprise terms, and compact 24-course index; pass 'summary' for a lightweight snapshot. Changes nothing. Call before answering catalog or pricing questions.",
     effect: "read",
     inputSchema: {
       type: "object",
       additionalProperties: false,
-      properties: {},
+      properties: {
+        detail: { type: "string", enum: ["summary", "research"], description: "Payload depth; defaults to research." },
+        trackId: { type: "string", enum: TRACK_IDS, description: "Optional track ID to expand into a full syllabus dossier." },
+      },
     },
-    execute: () => {
+    execute: (args = {}) => {
       if (!App.page) throw new Error("SkillForge page state is not initialized.");
-      return App.page.getState();
+      const base = App.page.getState();
+      if (args.detail === "summary") return base;
+      const targetId = args.trackId || base.selection.trackId;
+      return {
+        ...base,
+        activeTrackDossier: buildCourseDossier(targetId, {
+          seats: base.selection.seats,
+          includeSandboxAddon: base.selection.includeSandboxAddon,
+        }),
+        licenseObligations: LICENSE_OBLIGATIONS,
+        enterpriseTerms: ENTERPRISE_TERMS,
+        catalogIndex: buildCompactCatalogIndex(),
+      };
     },
   });
 
   actions.register({
     name: "quote_cohort_bundle",
     description:
-      "Compute an exact multi-seat / sandbox bundle quote for a track without modifying the page. Call this before answering custom seat counts.",
+      "Compute an exact public multi-seat and sandbox bundle quote (plus next volume-tier upgrade savings) without modifying the page. Call before answering custom seat counts or tier comparisons.",
     effect: "read",
     inputSchema: {
       type: "object",
@@ -41,9 +61,16 @@ export function registerActions(actions) {
           type: "boolean",
           description: "Whether to include 30-day cloud sandbox access.",
         },
+        compareTierUpgrade: {
+          type: "boolean",
+          description: "Include savings projection for the next volume discount tier.",
+        },
       },
     },
-    execute: (args) => computeDeterministicQuote(args.trackId, args.seats, Boolean(args.includeSandboxAddon)),
+    execute: (args) =>
+      computePublicQuote(args.trackId, args.seats, Boolean(args.includeSandboxAddon), {
+        compareTierUpgrade: args.compareTierUpgrade !== false,
+      }),
   });
 
   actions.register({

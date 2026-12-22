@@ -301,11 +301,37 @@ export class AgUiEventBus extends EventTarget {
       firstTokenAt: null,
       outputChars: 0,
       inputChars: String(promptText || "").length,
+      systemChars: 0,
+      toolSchemaChars: 0,
+      historyChars: 0,
+      toolArgsChars: 0,
+      toolResultChars: 0,
+      modelHops: 0,
       model: "",
       usage: null,
       toolCount: 0,
       finalized: null,
     };
+  }
+
+  /**
+   * Register static system prompt, tool schema, and prior conversation lengths for the
+   * active turn so fallback telemetry accurately reflects full context when a provider
+   * omits `usage` on streamed SSE chunks.
+   */
+  setContextBaseline({ systemChars = 0, toolSchemaChars = 0, historyChars = 0 } = {}) {
+    if (!this._turn) this._turn = this._newTurnTracker("");
+    this._turn.systemChars = Math.max(0, Math.trunc(Number(systemChars) || 0));
+    this._turn.toolSchemaChars = Math.max(0, Math.trunc(Number(toolSchemaChars) || 0));
+    this._turn.historyChars = Math.max(0, Math.trunc(Number(historyChars) || 0));
+  }
+
+  /**
+   * Record raw tool JSON bytes observed outside truncated TraceBus previews.
+   */
+  recordToolPayloadChars(chars = 0) {
+    if (!this._turn) return;
+    this._turn.toolResultChars += Math.max(0, Math.trunc(Number(chars) || 0));
   }
 
   _accumulateUsage(raw) {
@@ -355,7 +381,13 @@ export class AgUiEventBus extends EventTarget {
     const totalMs = Math.max(0, Math.round(extra.totalMs ?? (now - t.startedAt)));
     const ttftMs = t.firstTokenAt !== null ? Math.max(0, Math.round(t.firstTokenAt - t.startedAt)) : null;
     const estimated = !t.usage;
-    const inputTokens = estimated ? Math.ceil(t.inputChars / 4) : t.usage.inputTokens;
+    const hops = Math.max(1, t.modelHops || 1);
+    const systemTokens = Math.ceil((t.systemChars + t.toolSchemaChars) / 4);
+    const historyTokens = Math.ceil(t.historyChars / 4);
+    const toolContextTokens = Math.ceil((t.toolArgsChars + t.toolResultChars) / 4);
+    const userTokens = Math.ceil(t.inputChars / 4);
+    const estInputTokens = (systemTokens * hops) + historyTokens + toolContextTokens + userTokens;
+    const inputTokens = estimated ? estInputTokens : t.usage.inputTokens;
     const outputTokens = estimated ? Math.ceil(t.outputChars / 4) : t.usage.outputTokens;
     const cacheRead = estimated ? 0 : t.usage.cacheRead;
     const cacheWrite = estimated ? 0 : t.usage.cacheWrite;
@@ -373,6 +405,14 @@ export class AgUiEventBus extends EventTarget {
       cacheWrite,
       totalTokens,
       estimated,
+      sourceLabel: estimated ? "Full-context est." : "Provider-reported",
+      breakdown: {
+        systemTokens,
+        historyTokens,
+        toolContextTokens,
+        userTokens,
+        modelHops: hops,
+      },
       model: extra.model || t.model || "",
     };
     t.finalized = stats;
@@ -405,13 +445,20 @@ export class AgUiEventBus extends EventTarget {
         this._turn.outputChars += payload.delta.length;
       }
       if (payload.metadata?.model) this._turn.model = payload.metadata.model;
-    } else if (type === AG_UI_EVENTS.TEXT_MESSAGE_START && payload.metadata?.model) {
-      this._turn.model = payload.metadata.model;
+    } else if (type === AG_UI_EVENTS.TEXT_MESSAGE_START) {
+      this._turn.modelHops += 1;
+      if (payload.metadata?.model) this._turn.model = payload.metadata.model;
     } else if (type === AG_UI_EVENTS.TEXT_MESSAGE_END) {
       if (payload.metadata?.model) this._turn.model = payload.metadata.model;
       if (payload.metadata?.usage) this._accumulateUsage(payload.metadata.usage);
     } else if (type === AG_UI_EVENTS.TOOL_CALL_START) {
       this._turn.toolCount += 1;
+    } else if (type === AG_UI_EVENTS.TOOL_CALL_ARGS && typeof payload.delta === "string") {
+      this._turn.toolArgsChars += payload.delta.length;
+    } else if (type === AG_UI_EVENTS.TOOL_CALL_RESULT) {
+      const fullLen = Number(payload.metadata?.rawBytes);
+      if (Number.isFinite(fullLen) && fullLen > 0) this._turn.toolResultChars += fullLen;
+      else if (typeof payload.content === "string") this._turn.toolResultChars += payload.content.length;
     }
 
     const ev = {
@@ -850,12 +897,13 @@ export class AgUiEventBus extends EventTarget {
         } else if (ev.phase === "end") {
           this.emit(AG_UI_EVENTS.TOOL_CALL_END, { toolCallId });
           const rawRes = ev.error || ev.resultPreview || ev.responsePreview || ev.preview || (ev.result !== undefined ? JSON.stringify(ev.result) : "ok");
+          const rawStr = String(rawRes);
           this.emit(AG_UI_EVENTS.TOOL_CALL_RESULT, {
             toolCallId,
             toolCallName: String(toolName),
             status: ev.status || "ok",
-            content: String(rawRes).slice(0, 1200),
-            metadata: { durationMs: Math.round(ev.durationMs || 0) },
+            content: rawStr.slice(0, 1200),
+            metadata: { durationMs: Math.round(ev.durationMs || 0), rawBytes: rawStr.length },
           });
         }
       }

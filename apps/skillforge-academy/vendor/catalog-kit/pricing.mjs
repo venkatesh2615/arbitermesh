@@ -97,6 +97,53 @@ export function computeDeterministicQuote(trackId, seats = 1, includeSandboxAddo
 }
 
 /**
+ * Public-only bundle quote suitable for LLM prompts, MCP responses, and peer sites.
+ * Excludes internal seller `floorCents` / `floorDisplay` and adds next-tier upgrade guidance.
+ */
+export function computePublicQuote(trackId, seats = 1, includeSandboxAddon = false, { compareTierUpgrade = true } = {}) {
+  const res = computeDeterministicQuote(trackId, seats, includeSandboxAddon);
+  if (!res.ok) return res;
+  const q = res.quote;
+  const track = COURSES.find((t) => t.id === trackId);
+  const publicQuote = {
+    trackId: q.trackId,
+    title: q.title,
+    vendor: q.vendor,
+    seats: q.seats,
+    includeSandboxAddon: q.includeSandboxAddon,
+    discountBps: q.discountBps,
+    discountPercent: `${q.discountBps / 100}%`,
+    askCents: q.askCents,
+    askDisplay: q.askDisplay,
+    effectivePerSeatDisplay: formatUsd(Math.round(q.askCents / q.seats)),
+    deliveryDays: q.deliveryDays,
+    seatsAvailable: track?.seatsAvailable ?? null,
+    license: q.license,
+    attributionText: q.attributionText,
+  };
+
+  if (compareTierUpgrade && track) {
+    const nextTierSeats = q.seats < 3 ? 3 : q.seats < 5 ? 5 : null;
+    if (nextTierSeats && nextTierSeats <= track.seatsAvailable) {
+      const next = computeDeterministicQuote(trackId, nextTierSeats, includeSandboxAddon);
+      if (next.ok) {
+        const marginalCents = next.quote.askCents - q.askCents;
+        const unitSavingsCents = Math.round(q.askCents / q.seats) - Math.round(next.quote.askCents / nextTierSeats);
+        publicQuote.nextTierUpgrade = {
+          targetSeats: nextTierSeats,
+          discountPercent: `${next.quote.discountBps / 100}%`,
+          totalAskDisplay: next.quote.askDisplay,
+          effectivePerSeatDisplay: formatUsd(Math.round(next.quote.askCents / nextTierSeats)),
+          perSeatSavingsDisplay: formatUsd(Math.max(0, unitSavingsCents)),
+          marginalTotalDeltaDisplay: formatUsd(marginalCents),
+        };
+      }
+    }
+  }
+  return { ok: true, quote: publicQuote };
+}
+
+/**
  * Read-only validation for reserving a cohort seat hold against live schedule and locks.
  */
 export function validateHoldRequest(params, state, now = new Date()) {

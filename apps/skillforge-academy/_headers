@@ -38,6 +38,19 @@
   Access-Control-Allow-Origin: *
   Access-Control-Allow-Methods: GET, OPTIONS
   Access-Control-Allow-Headers: Content-Type
+  Cache-Control: no-cache
+
+/vendor/ag-ui-kit/*
+  Cache-Control: no-cache
+
+/vendor/catalog-kit/*
+  Cache-Control: no-cache
+
+/*.css
+  Cache-Control: no-cache
+
+/*.js
+  Cache-Control: no-cache
 
 /runtime/sandbox-worker.js
   Content-Security-Policy: default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'

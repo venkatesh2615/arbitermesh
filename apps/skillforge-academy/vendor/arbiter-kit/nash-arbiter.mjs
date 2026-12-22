@@ -224,3 +224,62 @@ export function arbitrateBundle(offers, mandate = {}, privateVault = {}) {
     },
   };
 }
+
+/**
+ * Compute deterministic multi-condition utility attribution and constraint sensitivity
+ * without echoing the private `buyerCeilingCents` value.
+ *
+ * :param offers: Candidate vendor offers.
+ * :param mandate: Buyer public mandate constraints.
+ * :param privateVault: Buyer sealed budget context.
+ * :return: `{ weightsBps, winnerBreakdown, scenarios }` safe for model consumption.
+ */
+export function analyzeArbitrationSensitivity(offers, mandate = {}, privateVault = {}) {
+  const weightsBps = normalizeWeightsBps(mandate.weightsBps);
+  const base = arbitrateBundle(offers, { ...mandate, weightsBps }, privateVault);
+  const w = base.winner;
+  const winnerBreakdown = w
+    ? {
+        offerId: w.offerId,
+        vendor: w.vendor,
+        settledDisplay: w.settledDisplay,
+        priceScoreBps: w.priceScoreBps,
+        priceWeightedBps: Math.round((w.priceScoreBps * weightsBps.price) / 10000),
+        slaScoreBps: w.slaScoreBps,
+        slaWeightedBps: Math.round((w.slaScoreBps * weightsBps.sla) / 10000),
+        licenseScoreBps: w.licenseScoreBps,
+        licenseWeightedBps: Math.round((w.licenseScoreBps * weightsBps.license) / 10000),
+        compositeUtilityBps: w.compositeUtilityBps,
+      }
+    : null;
+
+  const baseSla = Math.trunc(Number(mandate.maxDeliveryDays ?? 10));
+  const specs = [
+    { label: "Baseline mandate", maxDeliveryDays: baseSla, requireOpenLicense: Boolean(mandate.requireOpenLicense) },
+    { label: `Relax SLA +2d (${Math.min(60, baseSla + 2)}d)`, maxDeliveryDays: Math.min(60, baseSla + 2), requireOpenLicense: Boolean(mandate.requireOpenLicense) },
+    { label: `Relax SLA +5d (${Math.min(60, baseSla + 5)}d)`, maxDeliveryDays: Math.min(60, baseSla + 5), requireOpenLicense: Boolean(mandate.requireOpenLicense) },
+    { label: "Allow proprietary licenses", maxDeliveryDays: baseSla, requireOpenLicense: false },
+  ];
+
+  const scenarios = specs.map((sc) => {
+    const res = arbitrateBundle(
+      offers,
+      { ...mandate, weightsBps, maxDeliveryDays: sc.maxDeliveryDays, requireOpenLicense: sc.requireOpenLicense },
+      privateVault
+    );
+    return {
+      scenario: sc.label,
+      maxDeliveryDays: sc.maxDeliveryDays,
+      requireOpenLicense: sc.requireOpenLicense,
+      feasibleCount: res.summary.feasibleCount,
+      winnerVendor: res.winner?.vendor || "None",
+      winnerOfferId: res.winner?.offerId || null,
+      winnerSettledDisplay: res.winner?.settledDisplay || "No deal",
+      winnerSavingsDisplay: res.winner?.savingsDisplay || "$0.00",
+      winnerUtilityBps: res.winner?.compositeUtilityBps || 0,
+      winnerChanged: Boolean(res.winner?.offerId && w?.offerId && res.winner.offerId !== w.offerId),
+    };
+  });
+
+  return { weightsBps, winnerBreakdown, scenarios };
+}

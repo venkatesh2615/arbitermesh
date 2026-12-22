@@ -187,7 +187,15 @@ export function renderStreamingMarkdown(raw, { streaming = false } = {}) {
       const tbody = `<tbody>${rows
         .map((r) => `<tr>${headers.map((_h, colIdx) => `<td>${renderInline(r[colIdx] ?? "")}</td>`).join("")}</tr>`)
         .join("")}</tbody>`;
-      html.push(`<div class="md-table-wrap"><table class="md-table">${thead}${tbody}</table></div>`);
+      html.push(
+        `<div class="md-table-block">` +
+          `<div class="md-table-bar">` +
+            `<span class="md-table-meta">${headers.length} cols · ${rows.length} rows</span>` +
+            `<button type="button" class="md-table-expand-btn" aria-label="Expand table">Expand ↗</button>` +
+          `</div>` +
+          `<div class="md-table-wrap"><table class="md-table">${thead}${tbody}</table></div>` +
+        `</div>`
+      );
       continue;
     }
 

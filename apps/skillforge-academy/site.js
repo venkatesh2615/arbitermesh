@@ -644,6 +644,19 @@ export class AssistantMount {
     AssistantMount.isBusy = true;
     AssistantMount.busyBar?.setBusy(true);
     AssistantMount.aguiBus?.beginTurn(prompt);
+    const frontSpec = engine.top?.network?.getAgentSpec?.(engine.top?.network?.findFrontMan?.());
+    const sysChars = ((frontSpec?.instructions || "").length + (frontSpec?.command || "").length + 1612);
+    const schemaApprox = (() => {
+      try {
+        return JSON.stringify([...(engine.actions?.entries?.values?.() || [])].map((a) => ({
+          name: a.name, description: a.description, parameters: a.inputSchema,
+        }))).length;
+      } catch { return 0; }
+    })();
+    const histChars = (() => {
+      try { return JSON.stringify(engine.history || []).length; } catch { return 0; }
+    })();
+    AssistantMount.aguiBus?.setContextBaseline?.({ systemChars: sysChars, toolSchemaChars: schemaApprox, historyChars: histChars });
     AssistantMount.threadView?.beginWorking("Working…");
     if (status) status.textContent = `${activeModel} · working…`;
 

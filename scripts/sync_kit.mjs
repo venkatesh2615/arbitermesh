@@ -24,6 +24,7 @@ const bundles = [
       "courses.mjs",
       "pricing.mjs",
       "query.mjs",
+      "research.mjs",
     ],
   },
   {
