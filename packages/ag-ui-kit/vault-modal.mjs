@@ -545,33 +545,37 @@ export function mountVaultModal({
       return;
     }
 
+    // Re-read entry from current vault in case syncFromByok() refreshed `vault` mid-probe.
+    const liveEntry = draftEntry(p.id);
     const health = discovered.health;
-    entry.health = health;
-    entry.healthMap = discovered.healthMap || {};
-    entry.liveModels = health.live;
-    entry.quotaModels = health.quota;
-    entry.retiredCount = health.retired.length;
-    entry.unsupportedCount = health.unsupported.length;
-    entry.models = health.live;
+    liveEntry.apiKey = entry.apiKey;
+    liveEntry.health = health;
+    liveEntry.healthMap = discovered.healthMap || {};
+    liveEntry.liveModels = health.live;
+    liveEntry.quotaModels = health.quota;
+    liveEntry.retiredCount = health.retired.length;
+    liveEntry.unsupportedCount = health.unsupported.length;
+    liveEntry.models = health.live;
 
     if (health.live.length > 0) {
       // Never trap the user on a 429/404 model; auto-select the fastest verified live model.
-      const keepCurrent = entry.selectedModel && health.live.some((m) => m.id === entry.selectedModel);
-      entry.selectedModel = keepCurrent ? entry.selectedModel : health.live[0].id;
-      entry.verified = true;
-      entry.latencyMs = health.live[0].latencyMs ?? discovered.latencyMs;
+      const keepCurrent = liveEntry.selectedModel && health.live.some((m) => m.id === liveEntry.selectedModel);
+      liveEntry.selectedModel = keepCurrent ? liveEntry.selectedModel : health.live[0].id;
+      liveEntry.verified = true;
+      liveEntry.latencyMs = health.live[0].latencyMs ?? discovered.latencyMs;
     } else {
-      entry.verified = false;
-      entry.latencyMs = null;
-      if (entry.selectedModel && entry.healthMap[entry.selectedModel]?.status !== "live") {
-        entry.selectedModel = "";
+      liveEntry.verified = false;
+      liveEntry.latencyMs = null;
+      if (liveEntry.selectedModel && liveEntry.healthMap[liveEntry.selectedModel]?.status !== "live") {
+        liveEntry.selectedModel = "";
       }
     }
 
+    selectedId = p.id;
     saveProviderVault(vault);
     renderDetail();
     const msg = `${p.shortLabel}: ${health.summary.text}${health.live[0]?.latencyMs ? ` · fastest ${health.live[0].latencyMs}ms` : ""}`;
-    setBanner(entry.verified ? "ok" : "error", msg);
+    setBanner(liveEntry.verified ? "ok" : "error", msg);
     onVaultChange?.({ vault, active: getActiveSelection(vault) });
   };
 

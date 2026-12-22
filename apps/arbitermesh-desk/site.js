@@ -796,11 +796,13 @@ export class AssistantMount {
       }
     }
 
-    // Plain-English shield chip if upstream returned private context tokens.
-    const privateKeys = finalResult?.privateData && typeof finalResult.privateData === "object"
-      ? Object.keys(finalResult.privateData)
-      : [];
-    if (privateKeys.length) {
+    // Plain-English shield chip if upstream returned private context tokens (deduped against live bus card).
+    const pd = finalResult?.privateData;
+    const privateKeys = Array.isArray(pd)
+      ? pd.map((item) => (typeof item === "string" ? item : (item?.key || item?.name || ""))).filter(Boolean)
+      : (pd && typeof pd === "object" ? Object.keys(pd) : []);
+    const shieldAlreadyShown = aguiBus?.events?.slice(-14)?.some((e) => e.type === "REASONING_ENCRYPTED_VALUE");
+    if (privateKeys.length && !shieldAlreadyShown) {
       AssistantMount.threadView?.appendAssistantCard({
         title: "Private Budget Shield",
         tone: "shield",
