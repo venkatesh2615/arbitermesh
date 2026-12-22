@@ -498,13 +498,13 @@ export class AgUiEventBus extends EventTarget {
   _emitChunkWithReasoning(msgId, chunk, meta = {}) {
     const prev = this._streamMsgBuffers.get(msgId) || "";
     this._streamMsgBuffers.set(msgId, prev + chunk);
-    if (/<think>|<reasoning>/i.test(chunk) && !this._streamOpenReasoning.has(msgId)) {
+    if (/<(think|thought|reasoning)>/i.test(chunk) && !this._streamOpenReasoning.has(msgId)) {
       this._streamOpenReasoning.add(msgId);
       this.emit(AG_UI_EVENTS.REASONING_START, { messageId: msgId });
     }
     if (this._streamOpenReasoning.has(msgId)) {
       this.emit(AG_UI_EVENTS.REASONING_MESSAGE_CONTENT, { messageId: msgId, delta: chunk });
-      if (/<\/think>|<\/reasoning>/i.test(chunk)) {
+      if (/<\/(think|thought|reasoning)>/i.test(chunk)) {
         this._streamOpenReasoning.delete(msgId);
         this.emit(AG_UI_EVENTS.REASONING_END, { messageId: msgId });
       }
@@ -539,6 +539,7 @@ export class AgUiEventBus extends EventTarget {
     const status = humanizeStepLabel(ev);
     const agent = ev.source?.agent || "";
     const toolName = ev.tool?.name || "";
+    if (String(toolName).toLowerCase() === "render_cruse") return null;
     const emitStatus = () =>
       this.emit(AG_UI_EVENTS.CUSTOM, {
         name: "agui.status",
@@ -848,13 +849,13 @@ export class AgUiEventBus extends EventTarget {
           const prev = msgBuffers.get(msgId) || "";
           msgBuffers.set(msgId, prev + ev.streamChunk);
           const chunk = ev.streamChunk;
-          if (/<think>|<reasoning>/i.test(chunk) && !openReasoning.has(msgId)) {
+          if (/<(think|thought|reasoning)>/i.test(chunk) && !openReasoning.has(msgId)) {
             openReasoning.add(msgId);
             this.emit(AG_UI_EVENTS.REASONING_START, { messageId: msgId });
           }
           if (openReasoning.has(msgId)) {
             this.emit(AG_UI_EVENTS.REASONING_MESSAGE_CONTENT, { messageId: msgId, delta: chunk });
-            if (/<\/think>|<\/reasoning>/i.test(chunk)) {
+            if (/<\/(think|thought|reasoning)>/i.test(chunk)) {
               openReasoning.delete(msgId);
               this.emit(AG_UI_EVENTS.REASONING_END, { messageId: msgId });
             }
@@ -881,6 +882,7 @@ export class AgUiEventBus extends EventTarget {
       if (ev.kind === "tool" || ev.kind === "remote_call" || ev.kind === "rest_call" || ev.kind === "tool_call" || ev.kind === "mcp_call" || ev.kind === "remote_fetch") {
         const toolCallId = `tc_${ev.id}`;
         const toolName = ev.tool || ev.name || ev.method || ev.peer || ev.url || ev.kind;
+        if (String(toolName).toLowerCase() === "render_cruse") return;
         if (ev.phase === "start") {
           this.emit(AG_UI_EVENTS.TOOL_CALL_START, {
             toolCallId,

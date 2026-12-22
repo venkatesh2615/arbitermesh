@@ -21,8 +21,10 @@ function extractMemoryFacts(text, role = "user") {
   if (!s || isSensitiveMemoryText(s)) return [];
   const facts = [];
   if (role === "user") {
-    const codeMatch = s.match(/(?:codename|code\s+name|reference\s+tag)\s+(?:is\s+)?([A-Z0-9][A-Z0-9_-]{2,24})/i);
-    if (codeMatch) facts.push(`Codename: ${codeMatch[1]}`);
+    const codeMatch = s.match(/(?:codename|code\s+name|reference\s+tag)\s+(?:is\s+|=\s*)?["']?([A-Z0-9][A-Z0-9_-]{2,24})["']?/);
+    if (codeMatch && !/^(?:AND|THE|FOR|WAS|ARE|DID|YOU|WHAT|THAT|THIS|WITH|FROM)$/i.test(codeMatch[1])) {
+      facts.push(`Codename: ${codeMatch[1]}`);
+    }
     const seatsMatch = s.match(/\b(\d{1,3})\s+seats?\b/i);
     if (seatsMatch) facts.push(`Team size: ${seatsMatch[1]} seats`);
     const slaMatch = s.match(/\b(\d{1,2})\s*-?\s*days?\s+SLA\b/i);
