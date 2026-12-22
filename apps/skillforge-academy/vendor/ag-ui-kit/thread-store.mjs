@@ -6,6 +6,33 @@
  */
 
 const MAX_RUNTIME_HISTORY = 24;
+const SUMMARY_TRIGGER = 10;
+const SUMMARY_KEEP_RECENT = 6;
+const MAX_LTM_FACTS = 24;
+
+function extractMemoryFacts(text) {
+  const s = String(text || "").replace(/\s+/g, " ").trim();
+  if (!s) return [];
+  const facts = [];
+  const codeMatch = s.match(/(?:codename|code name|tag)\s+(?:is\s+)?([A-Z0-9][A-Z0-9_-]{2,24})/i);
+  if (codeMatch) facts.push(`Codename: ${codeMatch[1]}`);
+  const seatsMatch = s.match(/\b(\d{1,3})\s+seats?\b/i);
+  if (seatsMatch) facts.push(`Team size: ${seatsMatch[1]} seats`);
+  const slaMatch = s.match(/\b(\d{1,2})\s*-?\s*days?\s+SLA\b/i);
+  if (slaMatch) facts.push(`SLA target: ${slaMatch[1]} days`);
+  return facts;
+}
+
+function buildRollingSummary(messages, existingSummary = "") {
+  const lines = existingSummary ? [existingSummary] : [];
+  for (const m of messages) {
+    const snippet = String(m?.text || m?.raw || "").replace(/\s+/g, " ").trim();
+    if (!snippet) continue;
+    const prefix = m.role === "user" ? "User" : "Assistant";
+    lines.push(`${prefix}: ${snippet.slice(0, 140)}${snippet.length > 140 ? "…" : ""}`);
+  }
+  return lines.slice(-8).join("\n");
+}
 
 export function estimateTokens(text) {
   return Math.ceil(String(text || "").length / 4);
@@ -70,6 +97,8 @@ function normalizeThread(raw, defaultTitle) {
     messages: Array.isArray(raw?.messages) ? raw.messages : [],
     flowSteps: Array.isArray(raw?.flowSteps) ? raw.flowSteps : [],
     followUps: Array.isArray(raw?.followUps) ? raw.followUps : [],
+    summary: typeof raw?.summary === "string" ? raw.summary : "",
+    summarizedCount: typeof raw?.summarizedCount === "number" ? raw.summarizedCount : 0,
     runtimeHistory: Array.isArray(raw?.runtimeHistory)
       ? raw.runtimeHistory.slice(-MAX_RUNTIME_HISTORY)
       : [],
@@ -142,9 +171,10 @@ export function createThreadStore({
         typeof parsed?.activeId === "string" && threads.some((t) => t.id === parsed.activeId)
           ? parsed.activeId
           : sortThreadsDesc(threads)[0]?.id ?? null;
-      state = { activeId, threads };
+      const ltm = Array.isArray(parsed?.ltm) ? parsed.ltm.slice(-MAX_LTM_FACTS) : [];
+      state = { activeId, threads, ltm };
     } catch {
-      state = { activeId: null, threads: [] };
+      state = { activeId: null, threads: [], ltm: [] };
     }
     return state;
   }
@@ -272,6 +302,20 @@ export function createThreadStore({
     }
 
     thread.messages.push(entry);
+    if (role === "user") {
+      if (!Array.isArray(state.ltm)) state.ltm = [];
+      for (const fact of extractMemoryFacts(msg.text ?? msg.raw ?? "")) {
+        if (!state.ltm.includes(fact)) state.ltm.push(fact);
+      }
+      if (state.ltm.length > MAX_LTM_FACTS) state.ltm = state.ltm.slice(-MAX_LTM_FACTS);
+    }
+    const unsummarized = thread.messages.length - (thread.summarizedCount || 0);
+    if (thread.messages.length >= SUMMARY_TRIGGER && unsummarized > SUMMARY_KEEP_RECENT) {
+      const endIdx = thread.messages.length - SUMMARY_KEEP_RECENT;
+      const chunk = thread.messages.slice(thread.summarizedCount || 0, endIdx);
+      thread.summary = buildRollingSummary(chunk, thread.summary || "");
+      thread.summarizedCount = endIdx;
+    }
     thread.updatedAt = Date.now();
     persist();
     return clone(entry);
@@ -352,6 +396,39 @@ export function createThreadStore({
     };
   }
 
+  function getLtmFacts() {
+    ensureLoaded();
+    return Array.isArray(state.ltm) ? [...state.ltm] : [];
+  }
+
+  function rememberFact(fact) {
+    ensureLoaded();
+    const clean = String(fact || "").trim();
+    if (!clean) return getLtmFacts();
+    if (!Array.isArray(state.ltm)) state.ltm = [];
+    if (!state.ltm.includes(clean)) {
+      state.ltm.push(clean);
+      if (state.ltm.length > MAX_LTM_FACTS) state.ltm = state.ltm.slice(-MAX_LTM_FACTS);
+      persist();
+    }
+    return [...state.ltm];
+  }
+
+  function clearLtm() {
+    ensureLoaded();
+    state.ltm = [];
+    persist();
+  }
+
+  function buildContextSummary(thread) {
+    const target = thread || findActiveMutable();
+    const parts = [];
+    const facts = getLtmFacts();
+    if (facts.length) parts.push(`Saved preferences & facts:\n- ${facts.join("\n- ")}`);
+    if (target?.summary) parts.push(`Earlier conversation summary (${target.summarizedCount || 0} messages):\n${target.summary}`);
+    return parts.join("\n\n");
+  }
+
   return {
     load,
     list,
@@ -367,5 +444,9 @@ export function createThreadStore({
     setFollowUps,
     setRuntimeHistory,
     computeSessionStats,
+    getLtmFacts,
+    rememberFact,
+    clearLtm,
+    buildContextSummary,
   };
 }

@@ -850,34 +850,47 @@ body {
 .agui-skel-2 { width: 78%; animation-delay: 140ms; }
 .agui-skel-3 { width: 54%; animation-delay: 280ms; }
 
-/* Floating Centered "Stop generating" Pill */
-.agui-stop-pill {
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% + 10px);
-  transform: translateX(-50%);
-  z-index: 60;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 32px;
-  padding: 0 14px;
-  border-radius: 999px;
-  border: 1px solid var(--border-strong);
-  background: var(--bg-surface);
-  color: var(--text);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  box-shadow: var(--shadow-md);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: border-color 140ms, background 140ms, color 140ms;
+/* Flowing animated border glow while agent is running (replaces floating stop pill) */
+@keyframes aguiBorderFlow {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
 }
-.agui-stop-pill:hover {
-  border-color: var(--rose-border);
-  background: var(--rose-bg);
-  color: var(--rose);
+@keyframes aguiStopPulse {
+  0%, 100% {
+    background: #DC2626;
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.55);
+  }
+  50% {
+    background: #EF4444;
+    box-shadow: 0 0 0 7px rgba(220, 38, 38, 0);
+  }
+}
+.composer-shell[data-busy="true"],
+#sf-composer-wrap[data-busy="true"] {
+  border-color: transparent;
+  background:
+    linear-gradient(var(--bg-surface), var(--bg-surface)) padding-box,
+    linear-gradient(120deg, #1C5AA6, #26EFE9, #6366F1, #26EFE9, #1C5AA6) border-box;
+  background-size: 100% 100%, 300% 300%;
+  animation: aguiBorderFlow 2.4s ease-in-out infinite;
+  box-shadow: 0 0 0 2px rgba(38, 239, 233, 0.16), 0 8px 24px rgba(28, 90, 166, 0.14);
+}
+.agui-stop-pill {
+  display: none !important;
+}
+.composer-send-btn.is-stop,
+#sf-send-btn.is-stop {
+  background: #DC2626;
+  color: #FFFFFF;
+  border-color: #B91C1C;
+  animation: aguiStopPulse 1.2s ease-in-out infinite;
+  cursor: pointer;
+}
+.composer-send-btn.is-stop:hover,
+#sf-send-btn.is-stop:hover {
+  background: #B91C1C;
+  transform: scale(1.04);
 }
 .composer-send-btn:disabled {
   opacity: 0.45;

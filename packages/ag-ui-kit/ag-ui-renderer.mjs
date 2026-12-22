@@ -1403,41 +1403,51 @@ export class AgUiThreadView {
 }
 
 /**
- * Floating "Stop generating" pill above the composer border while busy.
+ * Inline Stop button + flowing border glow on the composer while busy.
+ * Replaces the old floating pill so running status cards are never obscured.
  */
 export function mountBusyComposerBar({ container, sendBtn, onStop } = {}) {
-  if (container && typeof globalThis.getComputedStyle === "function") {
-    try {
-      if (globalThis.getComputedStyle(container).position === "static") {
-        container.style.position = "relative";
-      }
-    } catch {}
-  }
+  const originalHtml = sendBtn ? sendBtn.innerHTML : "";
+  const originalLabel = sendBtn ? sendBtn.getAttribute("aria-label") || "Send message" : "Send message";
+  const originalTitle = sendBtn ? sendBtn.getAttribute("title") || "" : "";
+  let busyState = false;
 
-  let pill = container?.querySelector?.(".agui-stop-pill") || null;
-  if (container && !pill) {
-    pill = document.createElement("button");
-    pill.type = "button";
-    pill.className = "agui-stop-pill";
-    pill.hidden = true;
-    pill.setAttribute("aria-label", "Stop generating");
-    pill.innerHTML = `${svgIcon("stop", "agui-svg", 10)}<span>Stop generating</span>`;
-    pill.addEventListener("click", () => onStop?.());
-    container.appendChild(pill);
+  // Remove any legacy floating pill left in the DOM from an earlier mount.
+  container?.querySelector?.(".agui-stop-pill")?.remove?.();
+
+  if (sendBtn && !sendBtn.dataset.stopWired) {
+    sendBtn.dataset.stopWired = "1";
+    sendBtn.addEventListener("click", (e) => {
+      if (!busyState) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      onStop?.();
+    }, true);
   }
 
   return {
     setBusy(busy) {
       const isBusy = Boolean(busy);
-      if (pill) pill.hidden = !isBusy;
+      busyState = isBusy;
       if (container) {
         if (isBusy) container.setAttribute("data-busy", "true");
         else container.removeAttribute("data-busy");
       }
       if (sendBtn) {
-        sendBtn.disabled = isBusy;
-        if (isBusy) sendBtn.setAttribute("aria-busy", "true");
-        else sendBtn.removeAttribute("aria-busy");
+        sendBtn.disabled = false;
+        sendBtn.classList.toggle("is-stop", isBusy);
+        if (isBusy) {
+          sendBtn.setAttribute("aria-busy", "true");
+          sendBtn.setAttribute("aria-label", "Stop generating");
+          sendBtn.setAttribute("title", "Stop generating");
+          sendBtn.innerHTML = svgIcon("stop", "agui-svg", 13);
+        } else {
+          sendBtn.removeAttribute("aria-busy");
+          sendBtn.setAttribute("aria-label", originalLabel);
+          if (originalTitle) sendBtn.setAttribute("title", originalTitle);
+          else sendBtn.removeAttribute("title");
+          sendBtn.innerHTML = originalHtml;
+        }
       }
     },
   };
