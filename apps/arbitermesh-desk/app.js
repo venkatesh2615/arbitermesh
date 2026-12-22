@@ -427,7 +427,7 @@ export class App {
       const isWin = arb.winner?.offerId === o.offerId;
       const col = isWin ? "#047857" : o.paretoOptimal ? "#248D95" : "#BE123C";
       const end = cx > w - pad.right - 140;
-      return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isWin ? 7 : 5}" fill="${col}" /><text x="${(end ? cx - 10 : cx + 10).toFixed(1)}" y="${(Math.abs(cy - ceilY) < 12 ? cy - 11 : cy + 4).toFixed(1)}" text-anchor="${end ? "end" : "start"}" font-size="11" fill="${text}" font-family="Inter, sans-serif">${o.vendor.split(" ")[0]} · ${formatUsd(p)}</text>`;
+      return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isWin ? 7 : 5}" fill="${col}" /><text x="${(end ? cx - 10 : cx + 10).toFixed(1)}" y="${(Math.abs(cy - ceilY) < 18 ? cy + 16 : cy + 4).toFixed(1)}" text-anchor="${end ? "end" : "start"}" font-size="11" fill="${text}" font-family="Inter, sans-serif">${o.vendor.split(" ")[0]} · ${formatUsd(p)}</text>`;
     }).join("");
     const grid = [0, 0.5, 1].map((r) => {
       const y = pad.top + r * (h - pad.top - pad.bottom);

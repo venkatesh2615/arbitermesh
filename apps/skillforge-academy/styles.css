@@ -253,6 +253,7 @@
 .runtime-audit-mount [data-ns-slot="agents"] { display: none; }
 .runtime-audit-mount .ns-chat { border: 1px solid var(--border) !important; border-radius: 12px !important; }
 .runtime-audit-mount .ns-msgs { max-height: 220px; overflow-y: auto; }
+[data-theme="dark"] .runtime-audit-mount a { color: #7CF7F3 !important; }
 
 /* Syllabus & Confirmation Dialogs */
 .sf-dialog, .assistant-review {

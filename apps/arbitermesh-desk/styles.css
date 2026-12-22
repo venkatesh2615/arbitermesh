@@ -247,6 +247,8 @@ table.matrix { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .runtime-audit-mount [data-ns-slot="agents"] { display: none; }
 .runtime-audit-mount .ns-chat { border: 1px solid var(--border) !important; border-radius: 12px !important; }
 .runtime-audit-mount .ns-msgs { max-height: 220px; overflow-y: auto; }
+[data-theme="dark"] .runtime-audit-mount a { color: #7CF7F3 !important; }
+[data-theme="dark"] .runtime-audit-mount .ns-settings-body { color: var(--text-secondary) !important; }
 
 .toast-stack { position: fixed; top: 70px; right: 20px; z-index: 120; display: grid; gap: 8px; pointer-events: none; }
 .toast { background: var(--cog-navy); color: #FFFFFF; padding: 9px 15px; border-radius: 999px; font-size: 12.5px; font-weight: 600; box-shadow: var(--shadow-md); }
@@ -270,8 +272,12 @@ table.matrix { width: 100%; border-collapse: collapse; font-size: 12.5px; }
   .ai-panel.mobile-open { transform: translateX(0); }
   .ai-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 51, 0.36); z-index: 65; }
 }
-@media (max-width: 640px) {
-  .am-topbar { padding: 0 12px; gap: 8px; }
+@media (max-width: 720px) {
+  .am-topbar { height: auto; flex-wrap: wrap; padding: 8px 12px; gap: 8px; }
+  .am-tabs { order: 3; width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
+  .am-tab { text-align: center; padding: 6px 8px; font-size: 12.5px; }
+  .am-top-actions { gap: 6px; }
+  .am-top-actions .btn-sm { padding: 0 10px; font-size: 12px; height: 32px; }
   .am-brand-sub, .hide-sm { display: none; }
   .field-2col { grid-template-columns: 1fr; }
 }
