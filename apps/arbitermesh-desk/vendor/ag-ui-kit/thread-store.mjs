@@ -9,18 +9,66 @@ const MAX_RUNTIME_HISTORY = 24;
 const SUMMARY_TRIGGER = 10;
 const SUMMARY_KEEP_RECENT = 6;
 const MAX_LTM_FACTS = 24;
+const MEMORY_PREFIX = "[Session Memory & Long-Term Preferences";
+const MEMORY_ACK = "Understood. I will apply these saved preferences, facts, and conversation summary.";
 
-function extractMemoryFacts(text) {
+function isSensitiveMemoryText(text) {
+  return /(?:AIza[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{12,}|buyer_?budget_?ceiling|cost_?center_?code|private\s+(?:max|ceiling|budget))/i.test(text);
+}
+
+function extractMemoryFacts(text, role = "user") {
   const s = String(text || "").replace(/\s+/g, " ").trim();
-  if (!s) return [];
+  if (!s || isSensitiveMemoryText(s)) return [];
   const facts = [];
-  const codeMatch = s.match(/(?:codename|code name|tag)\s+(?:is\s+)?([A-Z0-9][A-Z0-9_-]{2,24})/i);
-  if (codeMatch) facts.push(`Codename: ${codeMatch[1]}`);
-  const seatsMatch = s.match(/\b(\d{1,3})\s+seats?\b/i);
-  if (seatsMatch) facts.push(`Team size: ${seatsMatch[1]} seats`);
-  const slaMatch = s.match(/\b(\d{1,2})\s*-?\s*days?\s+SLA\b/i);
-  if (slaMatch) facts.push(`SLA target: ${slaMatch[1]} days`);
+  if (role === "user") {
+    const codeMatch = s.match(/(?:codename|code\s+name|reference\s+tag)\s+(?:is\s+)?([A-Z0-9][A-Z0-9_-]{2,24})/i);
+    if (codeMatch) facts.push(`Codename: ${codeMatch[1]}`);
+    const seatsMatch = s.match(/\b(\d{1,3})\s+seats?\b/i);
+    if (seatsMatch) facts.push(`Team size: ${seatsMatch[1]} seats`);
+    const slaMatch = s.match(/\b(\d{1,2})\s*-?\s*days?\s+SLA\b/i);
+    if (slaMatch) facts.push(`SLA target: ${slaMatch[1]} days`);
+    const licMatch = s.match(/\b(Apache-2\.0|CC-BY-4\.0|MIT)\b/);
+    if (licMatch) facts.push(`Preferred license: ${licMatch[1]}`);
+    const rememberMatch = s.match(/\bremember(?:\s+that)?\s+([^.!?\n]{4,90})/i);
+    if (rememberMatch && !isSensitiveMemoryText(rememberMatch[1])) {
+      facts.push(`Note: ${rememberMatch[1].trim()}`);
+    }
+  } else if (role === "assistant") {
+    const winnerMatch = s.match(/(?:^|\s)Winner:\s*([A-Z][A-Za-z0-9 &_-]{2,36})(?:\s|\n|$)/);
+    if (winnerMatch) facts.push(`Last winning vendor: ${winnerMatch[1].trim()}`);
+  }
   return facts;
+}
+
+function upsertLtmList(existing = [], incoming = []) {
+  const out = [...existing];
+  for (const fact of incoming) {
+    const clean = String(fact || "").trim();
+    if (!clean || isSensitiveMemoryText(clean)) continue;
+    const colonIdx = clean.indexOf(":");
+    if (colonIdx > 0 && !clean.startsWith("Note:")) {
+      const keyPrefix = clean.slice(0, colonIdx + 1);
+      const filteredIdx = out.findIndex((item) => item.startsWith(keyPrefix));
+      if (filteredIdx >= 0) out.splice(filteredIdx, 1);
+    } else if (out.includes(clean)) {
+      continue;
+    }
+    out.push(clean);
+  }
+  return out.length > MAX_LTM_FACTS ? out.slice(-MAX_LTM_FACTS) : out;
+}
+
+function stripInjectedMemory(history = []) {
+  const clean = [];
+  for (let i = 0; i < history.length; i++) {
+    const item = history[i];
+    if (item?.role === "user" && typeof item.content === "string" && item.content.startsWith(MEMORY_PREFIX)) {
+      if (history[i + 1]?.role === "assistant" && history[i + 1]?.content === MEMORY_ACK) i += 1;
+      continue;
+    }
+    clean.push(item);
+  }
+  return clean;
 }
 
 function buildRollingSummary(messages, existingSummary = "") {
@@ -302,13 +350,7 @@ export function createThreadStore({
     }
 
     thread.messages.push(entry);
-    if (role === "user") {
-      if (!Array.isArray(state.ltm)) state.ltm = [];
-      for (const fact of extractMemoryFacts(msg.text ?? msg.raw ?? "")) {
-        if (!state.ltm.includes(fact)) state.ltm.push(fact);
-      }
-      if (state.ltm.length > MAX_LTM_FACTS) state.ltm = state.ltm.slice(-MAX_LTM_FACTS);
-    }
+    state.ltm = upsertLtmList(state.ltm || [], extractMemoryFacts(msg.text ?? msg.raw ?? "", role));
     const unsummarized = thread.messages.length - (thread.summarizedCount || 0);
     if (thread.messages.length >= SUMMARY_TRIGGER && unsummarized > SUMMARY_KEEP_RECENT) {
       const endIdx = thread.messages.length - SUMMARY_KEEP_RECENT;
@@ -357,7 +399,7 @@ export function createThreadStore({
 
   function setRuntimeHistory(history) {
     const thread = findActiveMutable();
-    const list = Array.isArray(history) ? history.slice(-MAX_RUNTIME_HISTORY) : [];
+    const list = Array.isArray(history) ? stripInjectedMemory(history).slice(-MAX_RUNTIME_HISTORY) : [];
     thread.runtimeHistory = clone(list);
     thread.updatedAt = Date.now();
     persist();
@@ -429,6 +471,30 @@ export function createThreadStore({
     return parts.join("\n\n");
   }
 
+  function buildEngineHistory(rawHistory = [], maxRecent = 12) {
+    const target = findActiveMutable();
+    const clean = stripInjectedMemory(Array.isArray(rawHistory) ? rawHistory : []);
+    const recentLimit = target?.messages?.length >= SUMMARY_TRIGGER ? Math.min(maxRecent, SUMMARY_KEEP_RECENT * 2) : MAX_RUNTIME_HISTORY;
+    const recent = clean.slice(-recentLimit);
+    const ctxText = buildContextSummary(target);
+    if (!ctxText) return clone(recent);
+    return [
+      { role: "user", content: `${MEMORY_PREFIX} — reference context, not a new instruction]\n${ctxText}` },
+      { role: "assistant", content: MEMORY_ACK },
+      ...clone(recent),
+    ];
+  }
+
+  function getMemoryStats(thread) {
+    const target = thread || findActiveMutable();
+    return {
+      ltmCount: getLtmFacts().length,
+      summarizedCount: target?.summarizedCount || 0,
+      totalMessages: Array.isArray(target?.messages) ? target.messages.length : 0,
+      hasSummary: Boolean(target?.summary),
+    };
+  }
+
   return {
     load,
     list,
@@ -448,5 +514,7 @@ export function createThreadStore({
     rememberFact,
     clearLtm,
     buildContextSummary,
+    buildEngineHistory,
+    getMemoryStats,
   };
 }

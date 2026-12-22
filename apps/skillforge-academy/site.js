@@ -412,7 +412,9 @@ export class AssistantMount {
     if (active) {
       AssistantMount.threadView?.hydrateThread(active);
       if (AssistantMount.engine) {
-        AssistantMount.engine.history = Array.isArray(active.runtimeHistory) ? [...active.runtimeHistory] : [];
+        AssistantMount.engine.history = AssistantMount.threadStore
+          ? AssistantMount.threadStore.buildEngineHistory(Array.isArray(active.runtimeHistory) ? active.runtimeHistory : [])
+          : (Array.isArray(active.runtimeHistory) ? [...active.runtimeHistory] : []);
       }
     }
   }
@@ -422,6 +424,9 @@ export class AssistantMount {
     AssistantMount.activeCourseContext = null;
     AssistantMount.threadStore?.createThread("New chat");
     AssistantMount.engine?.resetHistory?.();
+    if (AssistantMount.engine && AssistantMount.threadStore) {
+      AssistantMount.engine.history = AssistantMount.threadStore.buildEngineHistory([]);
+    }
     AssistantMount.threadView?.clear();
     AssistantMount.syncThreadTitle();
     const pop = document.querySelector("#sf-thread-popover");
@@ -448,6 +453,16 @@ export class AssistantMount {
           menuEl: popWrap,
           threads: store.list(),
           activeId: store.getActive()?.id || null,
+          memoryStats: store.getMemoryStats(),
+          ltmFacts: store.getLtmFacts(),
+          onClearMemory: () => {
+            store.clearLtm();
+            if (AssistantMount.engine) {
+              AssistantMount.engine.history = store.buildEngineHistory(AssistantMount.engine.history || []);
+            }
+            render();
+            App.page?.notify?.("Cleared saved cross-thread memory");
+          },
           onSwitch: (id) => {
             if (AssistantMount.isBusy) AssistantMount.stopActiveTurn();
             store.switchThread(id);
@@ -543,6 +558,8 @@ export class AssistantMount {
     AssistantMount.turnEpoch += 1;
     AssistantMount.activeStream = null;
     AssistantMount.isBusy = false;
+    // Resolve any pending HITL consent/confirmation gate so engine.consentTail never stalls.
+    document.querySelectorAll('#sf-agui-thread .agui-hitl-card button[data-d="decline"]:not(:disabled)').forEach((btn) => btn.click());
     AssistantMount.busyBar?.setBusy(false);
     AssistantMount.threadView?.markStopped();
 
@@ -643,6 +660,10 @@ export class AssistantMount {
 
     AssistantMount.isBusy = true;
     AssistantMount.busyBar?.setBusy(true);
+    if (AssistantMount.threadStore) {
+      engine.history = AssistantMount.threadStore.buildEngineHistory(engine.history || []);
+    }
+
     AssistantMount.aguiBus?.beginTurn(prompt);
     const frontSpec = engine.top?.network?.getAgentSpec?.(engine.top?.network?.findFrontMan?.());
     const sysChars = ((frontSpec?.instructions || "").length + (frontSpec?.command || "").length + 1612);

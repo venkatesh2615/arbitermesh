@@ -1494,6 +1494,9 @@ export function renderThreadHistoryPopover({
   menuEl,
   threads = [],
   activeId = null,
+  memoryStats = null,
+  ltmFacts = [],
+  onClearMemory,
   onSwitch,
   onRename,
   onDelete,
@@ -1501,6 +1504,11 @@ export function renderThreadHistoryPopover({
 } = {}) {
   if (!menuEl) return;
   const safeThreads = Array.isArray(threads) ? threads : [];
+  const safeFacts = Array.isArray(ltmFacts) ? ltmFacts : [];
+  const summarizedCount = Number(memoryStats?.summarizedCount || 0);
+  const memBadgeParts = [];
+  if (safeFacts.length) memBadgeParts.push(`${safeFacts.length} LTM fact${safeFacts.length === 1 ? "" : "s"}`);
+  if (summarizedCount > 0) memBadgeParts.push(`${summarizedCount} msgs summarized`);
   let query = "";
   let editingId = null;
 
@@ -1512,12 +1520,22 @@ export function renderThreadHistoryPopover({
       </div>
       <input type="search" class="agui-thread-search" placeholder="Search chats…" aria-label="Search chats" />
       <div class="agui-thread-list" role="list"></div>
+      ${memBadgeParts.length ? `
+        <div class="agui-memory-bar" title="${escapeHtml(safeFacts.join(" · "))}">
+          <span class="agui-memory-info">${escapeHtml(`Memory: ${memBadgeParts.join(" · ")}`)}</span>
+          <button type="button" class="agui-memory-clear-btn">Clear LTM</button>
+        </div>
+      ` : ""}
     </div>
   `;
 
   const searchInput = menuEl.querySelector(".agui-thread-search");
   const listEl = menuEl.querySelector(".agui-thread-list");
   menuEl.querySelector(".agui-thread-new-btn")?.addEventListener("click", () => onNew?.());
+  menuEl.querySelector(".agui-memory-clear-btn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onClearMemory?.();
+  });
 
   const renderList = () => {
     const q = query.trim().toLowerCase();

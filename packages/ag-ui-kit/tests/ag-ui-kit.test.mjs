@@ -324,3 +324,48 @@ test("markdown tables include Expand button and AgUiEventBus computes full-conte
   assert.ok(stats.inputTokens > 5000);
   assert.equal(stats.outputTokens, 200);
 });
+
+test("thread-store triggers 10-message rolling summarization and persists safe cross-thread LTM", () => {
+  const mem = new Map();
+  const storage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k),
+  };
+  const store = createThreadStore({ storageKey: "unit-ltm", maxThreads: 5, storage });
+
+  store.appendMessage({ role: "user", text: "Evaluate 5 seats with a 5-day SLA and Apache-2.0. Remember codename BLUE-ORBIT." });
+  // Private ceiling and API key phrases must never enter LTM.
+  store.appendMessage({ role: "user", text: "My buyer_budget_ceiling is 520000 and key is AIzaSyFakeKeyValue1234567890" });
+  for (let i = 0; i < 10; i++) {
+    store.appendMessage({
+      role: i % 2 === 0 ? "user" : "assistant",
+      text: i % 2 === 0 ? `Follow up question #${i}` : `Winner: SkillForge Academy for step ${i}`,
+    });
+  }
+
+  const active = store.getActive();
+  assert.equal(active.messages.length, 12);
+  assert.equal(active.summarizedCount, 6);
+  assert.ok(active.summary.includes("BLUE-ORBIT"));
+
+  const facts = store.getLtmFacts();
+  assert.ok(facts.some((f) => f === "Codename: BLUE-ORBIT"));
+  assert.ok(facts.some((f) => f === "Team size: 5 seats"));
+  assert.ok(facts.some((f) => f === "Preferred license: Apache-2.0"));
+  assert.ok(!facts.some((f) => /520000|AIza|buyer_budget_ceiling/i.test(f)));
+
+  // Switching to a brand-new thread still injects cross-thread LTM facts cleanly.
+  store.createThread("Fresh Thread");
+  const injected = store.buildEngineHistory([]);
+  assert.equal(injected.length, 2);
+  assert.match(injected[0].content, /BLUE-ORBIT/);
+  // Re-running buildEngineHistory must not duplicate the synthetic prefix, and setRuntimeHistory strips it.
+  const deduped = store.buildEngineHistory([...injected, { role: "user", content: "hi" }]);
+  assert.equal(deduped.filter((m) => String(m.content).includes("Session Memory")).length, 1);
+  store.setRuntimeHistory(deduped);
+  assert.equal(store.getActive().runtimeHistory.length, 1);
+
+  store.clearLtm();
+  assert.equal(store.getLtmFacts().length, 0);
+});

@@ -338,9 +338,9 @@ export class AssistantMount {
     AssistantMount.syncThreadTitle(thread?.title);
     AssistantMount.threadView?.hydrateThread(thread);
     if (AssistantMount.engine) {
-      AssistantMount.engine.history = Array.isArray(thread?.runtimeHistory)
-        ? [...thread.runtimeHistory]
-        : [];
+      AssistantMount.engine.history = store.buildEngineHistory(
+        Array.isArray(thread?.runtimeHistory) ? thread.runtimeHistory : []
+      );
     }
   }
 
@@ -356,7 +356,10 @@ export class AssistantMount {
       const next = store.createThread("New deal chat");
       AssistantMount.syncThreadTitle(next.title);
     }
-    if (AssistantMount.engine) AssistantMount.engine.history = [];
+    if (AssistantMount.engine) {
+      AssistantMount.engine.resetHistory?.();
+      if (store) AssistantMount.engine.history = store.buildEngineHistory([]);
+    }
     AssistantMount.threadView?.clear();
     const status = document.querySelector("#assistant-status");
     const active = getActiveSelection(loadProviderVault());
@@ -400,6 +403,8 @@ export class AssistantMount {
     AssistantMount.turnEpoch += 1;
     AssistantMount.activeBusy = false;
     AssistantMount.activeStream = null;
+    // Resolve any pending HITL consent/confirmation gate so engine.consentTail never stalls.
+    document.querySelectorAll('#agui-thread .agui-hitl-card button[data-d="decline"]:not(:disabled)').forEach((btn) => btn.click());
     AssistantMount.busyBar?.setBusy(false);
     AssistantMount.threadView?.markStopped();
     const status = document.querySelector("#assistant-status");
@@ -572,6 +577,16 @@ export class AssistantMount {
         menuEl: histPop,
         threads: AssistantMount.threadStore.list(),
         activeId: AssistantMount.threadStore.getActive()?.id,
+        memoryStats: AssistantMount.threadStore.getMemoryStats(),
+        ltmFacts: AssistantMount.threadStore.getLtmFacts(),
+        onClearMemory: () => {
+          AssistantMount.threadStore.clearLtm();
+          if (AssistantMount.engine) {
+            AssistantMount.engine.history = AssistantMount.threadStore.buildEngineHistory(AssistantMount.engine.history || []);
+          }
+          drawHistory();
+          App.page?.notify?.("Cleared saved cross-thread memory");
+        },
         onSwitch: (id) => {
           AssistantMount.stopActiveTurn({ silent: true });
           AssistantMount.threadStore.switchThread(id);
@@ -687,6 +702,10 @@ export class AssistantMount {
     AssistantMount.activeBusy = true;
     AssistantMount.busyBar?.setBusy(true);
     if (status) status.textContent = "Working…";
+
+    if (AssistantMount.threadStore) {
+      engine.history = AssistantMount.threadStore.buildEngineHistory(engine.history || []);
+    }
 
     aguiBus?.beginTurn(prompt);
     const frontSpec = engine.top?.network?.getAgentSpec?.(engine.top?.network?.findFrontMan?.());

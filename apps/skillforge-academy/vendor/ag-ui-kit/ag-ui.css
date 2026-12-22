@@ -1373,6 +1373,40 @@ body {
 }
 .agui-cruse-slot .ns-w-choice:hover:not(:disabled) {
   border-color: var(--cog-blue);
+}
+.agui-memory-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 4px 2px;
+  margin-top: 6px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.agui-memory-info {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agui-memory-clear-btn {
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  border-radius: 6px;
+  padding: 2px 7px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.agui-memory-clear-btn:hover {
+  border-color: var(--rose-border);
+  background: var(--rose-bg);
+  color: var(--rose);
+}
   background: var(--brand-soft);
 }
 .agui-cruse-slot .ns-w-ctitle { color: var(--text); font-weight: 600; font-size: 13px; }
