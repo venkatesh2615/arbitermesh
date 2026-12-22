@@ -150,6 +150,7 @@ export class AssistantMount {
         { getSelectedByokProfile, loadByokStore, loadTabByokSetup, saveTabByokSetup },
         { EnterKey },
         { renderPresentation },
+        { LlmClient },
       ] = await Promise.all([
         import("./runtime/index.js"),
         import("./runtime/otari-connect.js"),
@@ -157,7 +158,9 @@ export class AssistantMount {
         import("./runtime/byok.js"),
         import("./runtime/enter-key.js"),
         import("./runtime/ui.js"),
+        import("./runtime/llm.js"),
       ]);
+      AssistantMount.LlmClientCtor = LlmClient;
 
       AssistantMount.enterKey = EnterKey;
       AssistantMount.renderPresentationFn = renderPresentation;
@@ -200,10 +203,10 @@ export class AssistantMount {
         openrouterConnect: OpenRouterConnect,
         byok: { loadByokStore, getSelectedByokProfile, saveTabByokSetup },
         siteName: "SkillForge Academy",
-        onRuntimeSync: ({ router, model, label }) => {
+        onRuntimeSync: ({ key, router, model, label }) => {
+          AssistantMount.syncEngineLlm({ apiKey: key, router, modelId: model });
           if (status) status.textContent = `${label} · ${model.replace(/^models\//, "")}`;
           AssistantMount.syncModelPill();
-          void router;
         },
         onVaultChange: () => AssistantMount.syncModelPill(),
         onNotify: (msg) => App.page?.notify(msg),
@@ -322,6 +325,32 @@ export class AssistantMount {
       apply("auto");
       App.page?.notify("Auto Scout mode: auto-allows read-only discovery");
     });
+  }
+
+  static LlmClientCtor = null;
+
+  static syncEngineLlm(active) {
+    const engine = AssistantMount.engine;
+    if (!engine || !active?.apiKey) return;
+    const rawRouter = String(active.router || "");
+    const resolvedRouter = rawRouter.startsWith("/") && typeof location !== "undefined"
+      ? `${location.origin}${rawRouter}`
+      : rawRouter;
+    engine.byokKey = active.apiKey;
+    engine.routerOverride = resolvedRouter;
+    engine.modelOverride = active.modelId;
+    engine.userRouter = { baseUrl: resolvedRouter, mock: false, publisherFunded: false };
+    engine.mockLLM = false;
+    engine.publisherFundedLLM = false;
+    if (engine.top && AssistantMount.LlmClientCtor) {
+      engine.top.llm = new AssistantMount.LlmClientCtor({
+        baseUrl: resolvedRouter,
+        apiKey: active.apiKey,
+        trace: engine.trace,
+        mock: false,
+        publisherFunded: false,
+      });
+    }
   }
 
   static syncThreadTitle() {
@@ -547,9 +576,7 @@ export class AssistantMount {
     }
 
     if (activeSelection) {
-      engine.byokKey = activeSelection.apiKey;
-      engine.routerOverride = activeSelection.router;
-      engine.modelOverride = activeSelection.modelId;
+      AssistantMount.syncEngineLlm(activeSelection);
     }
 
     const myEpoch = ++AssistantMount.turnEpoch;

@@ -399,6 +399,7 @@ export class App {
     const backdrop = document.querySelector("#sf-bag-backdrop");
     const btn = document.querySelector("#sf-bag-btn");
     if (!drawer) return;
+    drawer.hidden = !open;
     drawer.classList?.toggle?.("open", open);
     drawer.setAttribute?.("aria-hidden", String(!open));
     if (backdrop) backdrop.hidden = !open;

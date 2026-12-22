@@ -176,6 +176,7 @@ export class AssistantMount {
         { getSelectedByokProfile, loadTabByokSetup, loadByokStore, saveTabByokSetup },
         { EnterKey },
         { renderPresentation },
+        { LlmClient },
       ] = await Promise.all([
         import("./runtime/index.js"),
         import("./runtime/otari-connect.js"),
@@ -183,7 +184,9 @@ export class AssistantMount {
         import("./runtime/byok.js"),
         import("./runtime/enter-key.js"),
         import("./runtime/ui.js"),
+        import("./runtime/llm.js"),
       ]);
+      AssistantMount.LlmClientCtor = LlmClient;
 
       AssistantMount.enterKey = EnterKey;
       AssistantMount.renderPresentationFn = renderPresentation;
@@ -234,7 +237,8 @@ export class AssistantMount {
         openrouterConnect: OpenRouterConnect,
         byok: { loadByokStore, getSelectedByokProfile, saveTabByokSetup },
         siteName: "ArbiterMesh Desk",
-        onRuntimeSync: ({ model, label }) => {
+        onRuntimeSync: ({ key, router, model, label }) => {
+          AssistantMount.syncEngineLlm({ apiKey: key, router, modelId: model });
           if (status && !AssistantMount.activeBusy) {
             status.textContent = `${label} · ${model.replace(/^models\//, "")}`;
           }
@@ -308,6 +312,32 @@ export class AssistantMount {
       status.textContent = active
         ? `${active.providerLabel} · ${active.modelId.replace(/^models\//, "")}`
         : "Ready";
+    }
+  }
+
+  static LlmClientCtor = null;
+
+  static syncEngineLlm(active) {
+    const engine = AssistantMount.engine;
+    if (!engine || !active?.apiKey) return;
+    const rawRouter = String(active.router || "");
+    const resolvedRouter = rawRouter.startsWith("/") && typeof location !== "undefined"
+      ? `${location.origin}${rawRouter}`
+      : rawRouter;
+    engine.byokKey = active.apiKey;
+    engine.routerOverride = resolvedRouter;
+    engine.modelOverride = active.modelId;
+    engine.userRouter = { baseUrl: resolvedRouter, mock: false, publisherFunded: false };
+    engine.mockLLM = false;
+    engine.publisherFundedLLM = false;
+    if (engine.top && AssistantMount.LlmClientCtor) {
+      engine.top.llm = new AssistantMount.LlmClientCtor({
+        baseUrl: resolvedRouter,
+        apiKey: active.apiKey,
+        trace: engine.trace,
+        mock: false,
+        publisherFunded: false,
+      });
     }
   }
 
@@ -588,9 +618,7 @@ export class AssistantMount {
     }
 
     if (active) {
-      engine.byokKey = active.apiKey;
-      engine.routerOverride = active.router;
-      engine.modelOverride = active.modelId;
+      AssistantMount.syncEngineLlm(active);
     }
 
     const aguiBus = App.page?.aguiBus;
