@@ -1,17 +1,77 @@
 import {
+  COURSES,
+  COURSE_GROUPS,
+  DIFFICULTY_LEVELS,
+  OPEN_LICENSES,
   TRACKS,
   computeDeterministicQuote,
   formatUsd,
   getLiveCalendar,
+  queryCourses,
   validateHoldRequest,
 } from "./catalog.js";
 
-const PAGE_SIZE = 8;
+const HOLDS_STORAGE_KEY = "sf-holds-v1";
+const THEME_STORAGE_KEY = "sf-theme";
+const PROD_DESK_URL = "https://arbitermesh-desk.pages.dev/";
+const LOCAL_DESK_URL = "http://127.0.0.1:8080/";
+
+const GROUP_BADGE_CLASS = Object.freeze({
+  "Multi-Agent": "badge-indigo",
+  "Protocols & MCP": "badge-cyan",
+  "AG-UI & Design": "badge-violet",
+  "Trust & Security": "badge-emerald",
+  "Cloud & LLMOps": "badge-blue",
+  "Agentic Commerce": "badge-amber",
+});
+
+function escapeHtml(raw) {
+  return String(raw ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function formatLearners(count) {
+  const n = Number(count) || 0;
+  if (n >= 1000) return `${(n / 1000).toFixed(n % 1000 === 0 ? 0 : 1)}k`;
+  return String(n);
+}
+
+function resolveDeskUrl() {
+  if (typeof location !== "undefined") {
+    const h = location.hostname;
+    if (h === "localhost" || h === "127.0.0.1" || h === "[::1]" || h === "::1") {
+      return LOCAL_DESK_URL;
+    }
+  }
+  return PROD_DESK_URL;
+}
+
+function loadSavedHolds() {
+  try {
+    const raw = globalThis.localStorage?.getItem?.(HOLDS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((h) => h && typeof h.holdCode === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistHolds(holds) {
+  try {
+    globalThis.localStorage?.setItem?.(HOLDS_STORAGE_KEY, JSON.stringify(holds));
+  } catch {}
+}
 
 /**
- * Page state controller for SkillForge Academy (Origin 2).
- * Renders the 8-course enterprise catalog with live category filters, search,
- * pagination, syllabus modal, dynamic bundle quotes, and theme switcher.
+ * Page state controller for SkillForge Academy.
+ * Preserves the `App.page` contract for `site-actions.js` and Node unit tests
+ * while powering the 24-course discovery storefront, Course Detail & Bundle
+ * Checkout modal, and persistent slide-over Reservations Bag drawer.
  */
 export class App {
   static page = null;
@@ -22,11 +82,16 @@ export class App {
     this.seats = 2;
     this.includeSandboxAddon = true;
     this.cohortDate = getLiveCalendar().cohorts[1].iso;
-    this.holds = [];
+    this.holds = loadSavedHolds();
     this.lastError = null;
     this.activeGroup = "All";
+    this.activeDifficulty = "all";
+    this.activeLicense = "all";
+    this.sortBy = "featured";
     this.searchQuery = "";
     this.currentPage = 1;
+    this.pageSize = 8;
+    this.onAskCourse = null;
   }
 
   static factsIn(doc = document) {
@@ -51,6 +116,10 @@ export class App {
         title: t.title,
         category: t.category,
         group: t.group,
+        difficulty: t.difficulty,
+        rating: t.rating,
+        learners: t.learners,
+        durationHours: t.durationHours,
         excerpt: t.excerpt,
         image: t.image,
         askCents: t.askCents,
@@ -136,6 +205,7 @@ export class App {
     };
 
     this.holds.unshift(hold);
+    persistHolds(this.holds);
     this.version += 1;
     this.lastError = null;
     this.render();
@@ -148,6 +218,15 @@ export class App {
     };
   }
 
+  removeHold(holdCode) {
+    const next = this.holds.filter((h) => h.holdCode !== holdCode);
+    if (next.length === this.holds.length) return;
+    this.holds = next;
+    persistHolds(this.holds);
+    this.renderBag();
+    this.notify(`Removed hold ${holdCode}`);
+  }
+
   notify(msg) {
     if (typeof document === "undefined") return;
     const stack = document.querySelector("#sf-toast-stack");
@@ -156,13 +235,13 @@ export class App {
     el.className = "toast";
     el.textContent = msg;
     stack.appendChild(el);
-    setTimeout(() => el.remove(), 3000);
+    setTimeout(() => el.remove?.(), 3000);
   }
 
   applyTheme(theme) {
     const next = theme === "dark" ? "dark" : "light";
     document.documentElement?.setAttribute?.("data-theme", next);
-    try { localStorage.setItem("sf-theme", next); } catch {}
+    try { globalThis.localStorage?.setItem?.(THEME_STORAGE_KEY, next); } catch {}
     const btn = document.querySelector("#sf-theme-btn");
     btn?.setAttribute?.("aria-pressed", String(next === "dark"));
     const icon = document.querySelector("#sf-theme-icon");
@@ -173,159 +252,212 @@ export class App {
     }
   }
 
-  filteredTracks() {
-    const q = this.searchQuery.trim().toLowerCase();
-    return TRACKS.filter((t) => {
-      if (this.activeGroup !== "All" && t.group !== this.activeGroup) return false;
-      if (q && !`${t.title} ${t.excerpt || ""} ${t.license} ${t.group} ${t.category}`.toLowerCase().includes(q)) return false;
-      return true;
+  currentQueryResult() {
+    const first = queryCourses({
+      group: this.activeGroup,
+      difficulty: this.activeDifficulty,
+      license: this.activeLicense,
+      query: this.searchQuery,
+      sort: this.sortBy,
+      page: this.currentPage,
+      pageSize: this.pageSize,
     });
+    const maxPage = Math.max(1, first.totalPages);
+    if (this.currentPage > maxPage) {
+      this.currentPage = maxPage;
+      return queryCourses({
+        group: this.activeGroup,
+        difficulty: this.activeDifficulty,
+        license: this.activeLicense,
+        query: this.searchQuery,
+        sort: this.sortBy,
+        page: this.currentPage,
+        pageSize: this.pageSize,
+      });
+    }
+    return first;
   }
 
-  openSyllabus(track) {
-    if (typeof document === "undefined") return;
-    const dlg = document.querySelector("#sf-syllabus-dialog");
-    const body = document.querySelector("#sf-syl-body");
-    if (!dlg || !body) return;
-    body.innerHTML = `
-      <img src="${track.image}" alt="${track.title}" class="course-thumb" style="border-radius:10px;margin-bottom:14px;" />
-      <div class="course-badges" style="margin-bottom:8px;">
-        <span class="badge badge-cyan">${track.group}</span>
-        <span class="badge badge-navy">${track.license}</span>
-        <span class="badge badge-neutral">${track.deliveryDays} days · ${track.seatsAvailable} seats left</span>
-      </div>
-      <h3 id="sf-syl-title" style="margin:0 0 6px;font-size:18px;">${track.title}</h3>
-      <p class="small muted" style="margin:0 0 12px;">${track.excerpt}</p>
-      <strong class="small" style="display:block;margin-bottom:6px;">Syllabus Highlights</strong>
-      <ul style="margin:0 0 12px;padding-left:18px;font-size:13px;display:grid;gap:4px;">
-        ${track.syllabusHighlights.map((s) => `<li>${s}</li>`).join("")}
-      </ul>
-      <strong class="small" style="display:block;margin-bottom:4px;">Prerequisites</strong>
-      <p class="small muted" style="margin:0 0 14px;">${track.prerequisites.join(" · ")}</p>
-      <div class="review-actions">
-        <button type="button" id="sf-syl-close" class="btn btn-secondary">Close</button>
-        <button type="button" id="sf-syl-select" class="btn btn-primary">Select · ${formatUsd(track.askCents)}/seat</button>
-      </div>
-    `;
-    body.querySelector("#sf-syl-close")?.addEventListener("click", () => dlg.close?.());
-    body.querySelector("#sf-syl-select")?.addEventListener("click", () => {
-      this.selectTrack({ trackId: track.id });
-      dlg.close?.();
-      document.querySelector("#booking-section")?.scrollIntoView?.({ behavior: "smooth" });
-      this.notify(`Selected ${track.title}`);
-    });
-    dlg.showModal?.();
+  hasActiveFilters() {
+    return (
+      this.activeGroup !== "All" ||
+      this.activeDifficulty !== "all" ||
+      this.activeLicense !== "all" ||
+      this.sortBy !== "featured" ||
+      Boolean(this.searchQuery.trim())
+    );
   }
 
-  render() {
+  resetFilters() {
+    this.activeGroup = "All";
+    this.activeDifficulty = "all";
+    this.activeLicense = "all";
+    this.sortBy = "featured";
+    this.searchQuery = "";
+    this.currentPage = 1;
+    const searchEl = document.querySelector("#sf-search-input");
+    const diffEl = document.querySelector("#sf-difficulty-select");
+    const licEl = document.querySelector("#sf-license-select");
+    const sortEl = document.querySelector("#sf-sort-select");
+    if (searchEl) searchEl.value = "";
+    if (diffEl) diffEl.value = "all";
+    if (licEl) licEl.value = "all";
+    if (sortEl) sortEl.value = "featured";
+    this.syncCategoryActive();
+    this.render();
+  }
+
+  syncCategoryActive() {
+    const catBar = document.querySelector("#sf-category-pills");
+    if (!catBar?.children) return;
+    for (const btn of catBar.children) {
+      const grp = btn.getAttribute?.("data-group") || "All";
+      btn.classList?.toggle?.("active", grp === this.activeGroup);
+      btn.setAttribute?.("aria-selected", String(grp === this.activeGroup));
+    }
+  }
+
+  populateCourseDialog(trackId) {
     if (typeof document === "undefined") return;
-    const catalogEl = document.querySelector("#catalog-grid");
+    const track = COURSES.find((c) => c.id === trackId) || COURSES[0];
+    const imgEl = document.querySelector("#sf-cd-image");
+    const badgesEl = document.querySelector("#sf-cd-badges");
+    const titleEl = document.querySelector("#sf-cd-title");
+    const excerptEl = document.querySelector("#sf-cd-excerpt");
+    const statsEl = document.querySelector("#sf-cd-stats");
+    const modulesEl = document.querySelector("#sf-cd-modules");
+    const prereqsEl = document.querySelector("#sf-cd-prereqs");
+    const attrEl = document.querySelector("#sf-cd-attribution");
+
+    if (imgEl) {
+      imgEl.src = track.image;
+      imgEl.alt = track.title;
+    }
+    if (badgesEl) {
+      const groupCls = GROUP_BADGE_CLASS[track.group] || "badge-navy";
+      badgesEl.innerHTML = `
+        <span class="badge ${groupCls}">${escapeHtml(track.group)}</span>
+        <span class="badge badge-neutral">${escapeHtml(track.difficulty)}</span>
+        <span class="badge badge-navy">${escapeHtml(track.license)}</span>
+      `;
+    }
+    if (titleEl) titleEl.textContent = track.title;
+    if (excerptEl) excerptEl.textContent = track.excerpt;
+    if (statsEl) {
+      statsEl.innerHTML = `
+        <span><span class="course-star">★</span> <strong>${escapeHtml(track.rating.toFixed(1))}</strong></span>
+        <span>· ${escapeHtml(formatLearners(track.learners))} learners</span>
+        <span>· ${escapeHtml(track.durationHours)}h live labs</span>
+        <span>· ${escapeHtml(track.deliveryDays)}d SLA</span>
+        <span>· ${escapeHtml(track.seatsAvailable)} seats left</span>
+      `;
+    }
+    if (modulesEl) {
+      modulesEl.innerHTML = (track.syllabusModules || [])
+        .map(
+          (m, idx) => `
+          <details class="sf-module-item"${idx === 0 ? " open" : ""}>
+            <summary>
+              <span>${idx + 1}. ${escapeHtml(m.title)}</span>
+              <span class="sf-module-hrs">${escapeHtml(m.durationHours)}h</span>
+            </summary>
+            <p class="sf-module-body">${escapeHtml(m.summary)}</p>
+          </details>`
+        )
+        .join("");
+    }
+    if (prereqsEl) {
+      prereqsEl.innerHTML = (track.prerequisites || [])
+        .map((p) => `<span class="badge badge-neutral">${escapeHtml(p)}</span>`)
+        .join("");
+    }
+    if (attrEl) {
+      attrEl.textContent = `Attribution: ${track.attributionText} · ${track.category}`;
+    }
+  }
+
+  openCourseModal(trackId) {
+    if (typeof document === "undefined") return;
+    if (trackId && trackId !== this.selectedTrackId) {
+      this.selectTrack({ trackId });
+    }
+    this.populateCourseDialog(this.selectedTrackId);
+    this.renderCheckoutFields();
+    const dlg = document.querySelector("#sf-course-dialog");
+    dlg?.showModal?.();
+  }
+
+  closeCourseModal() {
+    if (typeof document === "undefined") return;
+    const dlg = document.querySelector("#sf-course-dialog");
+    if (dlg?.open) dlg.close?.();
+  }
+
+  setBagOpen(open) {
+    if (typeof document === "undefined") return;
+    const drawer = document.querySelector("#sf-bag-drawer");
+    const backdrop = document.querySelector("#sf-bag-backdrop");
+    const btn = document.querySelector("#sf-bag-btn");
+    if (!drawer) return;
+    drawer.classList?.toggle?.("open", open);
+    drawer.setAttribute?.("aria-hidden", String(!open));
+    if (backdrop) backdrop.hidden = !open;
+    btn?.setAttribute?.("aria-expanded", String(open));
+    if (open) this.renderBag();
+  }
+
+  renderDynamicCopy() {
+    const total = COURSES.length;
+    if (document.title !== undefined) {
+      document.title = `SkillForge Academy — ${total} Enterprise AI & Open Agentic Web Courses`;
+    }
+    const heroDesc = document.querySelector("#sf-hero-desc");
+    if (heroDesc) {
+      heroDesc.textContent = `${total} production-grade hands-on tracks with verified open-source attribution licenses (Apache-2.0, CC-BY-4.0, MIT), deterministic team volume discounts, and live cohort quoting.`;
+    }
+    const browseCta = document.querySelector("#sf-hero-browse-cta");
+    if (browseCta) browseCta.textContent = `Browse ${total} Courses`;
+    const searchEl = document.querySelector("#sf-search-input");
+    if (searchEl) searchEl.placeholder = `Search ${total} courses, licenses, topics…`;
+    const catBar = document.querySelector("#sf-category-pills");
+    if (catBar?.children) {
+      for (const btn of catBar.children) {
+        if ((btn.getAttribute?.("data-group") || "") === "All") {
+          btn.textContent = `All (${total})`;
+        }
+      }
+    }
+  }
+
+  renderCheckoutFields() {
     const quoteEl = document.querySelector("#quote-summary");
-    const holdsEl = document.querySelector("#holds-list");
     const errorEl = document.querySelector("#form-error");
-    const pageInfo = document.querySelector("#sf-page-info");
-    const pageNum = document.querySelector("#sf-page-num");
-    const prevBtn = document.querySelector("#sf-prev-page");
-    const nextBtn = document.querySelector("#sf-next-page");
-
-    const filtered = this.filteredTracks();
-    const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-    if (this.currentPage > totalPages) this.currentPage = totalPages;
-    const start = (this.currentPage - 1) * PAGE_SIZE;
-    const pageItems = filtered.slice(start, start + PAGE_SIZE);
-
-    if (catalogEl) {
-      catalogEl.innerHTML = "";
-      if (!pageItems.length) {
-        catalogEl.innerHTML = `<p class="muted">No courses match your filter. Try clearing the search query.</p>`;
-      }
-      for (const track of pageItems) {
-        const card = document.createElement("article");
-        card.className = `course-card${track.id === this.selectedTrackId ? " selected" : ""}`;
-        const img = document.createElement("img");
-        img.className = "course-thumb";
-        img.src = track.image;
-        img.width = 640;
-        img.height = 360;
-        img.loading = "lazy";
-        img.decoding = "async";
-        img.alt = track.title;
-
-        const bodyDiv = document.createElement("div");
-        bodyDiv.className = "course-body";
-        bodyDiv.innerHTML = `
-          <div class="course-badges">
-            <span class="badge badge-cyan">${track.group}</span>
-            <span class="badge badge-navy">${track.license}</span>
-          </div>
-          <h3 class="course-title">${track.title}</h3>
-          <p class="course-excerpt">${track.excerpt}</p>
-          <div class="course-meta">
-            <span class="course-price">${formatUsd(track.askCents)}</span>
-            <span class="mono">${track.deliveryDays}d · ${track.seatsAvailable} left</span>
-          </div>
-        `;
-        const actions = document.createElement("div");
-        actions.className = "course-actions";
-        const sylBtn = document.createElement("button");
-        sylBtn.type = "button";
-        sylBtn.className = "btn btn-secondary btn-sm";
-        sylBtn.textContent = "Syllabus";
-        sylBtn.addEventListener("click", () => this.openSyllabus(track));
-
-        const selBtn = document.createElement("button");
-        selBtn.type = "button";
-        selBtn.className = track.id === this.selectedTrackId ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm";
-        selBtn.textContent = track.id === this.selectedTrackId ? "Selected" : "Select";
-        selBtn.addEventListener("click", () => {
-          this.selectTrack({ trackId: track.id });
-          this.notify(`Selected ${track.title}`);
-        });
-
-        actions.append(sylBtn, selBtn);
-        bodyDiv.appendChild(actions);
-        card.append(img, bodyDiv);
-        catalogEl.appendChild(card);
-      }
-    }
-
-    if (pageInfo) {
-      pageInfo.textContent = filtered.length
-        ? `Showing ${start + 1}–${start + pageItems.length} of ${filtered.length} courses`
-        : "Showing 0 courses";
-    }
-    if (pageNum) pageNum.textContent = `Page ${this.currentPage} / ${totalPages}`;
-    if (prevBtn) prevBtn.disabled = this.currentPage <= 1;
-    if (nextBtn) nextBtn.disabled = this.currentPage >= totalPages;
+    const trackSelect = document.querySelector("#track-select");
+    const seatsInput = document.querySelector("#seats-input");
+    const addonInput = document.querySelector("#addon-input");
+    const dateSelect = document.querySelector("#cohort-date-select");
 
     if (quoteEl) {
       const quoted = computeDeterministicQuote(this.selectedTrackId, this.seats, this.includeSandboxAddon);
       if (quoted.ok) {
         const q = quoted.quote;
+        const track = COURSES.find((c) => c.id === q.trackId);
+        const unitCents = track ? track.askCents : 0;
+        const addonCents = q.includeSandboxAddon ? 15000 : 0;
+        const grossCents = (unitCents + addonCents) * q.seats;
+        const discountPct = (q.discountBps / 100).toFixed(0);
+        const savingsCents = Math.max(0, grossCents - q.askCents);
+
         quoteEl.innerHTML = `
-          <div class="quote-row"><span>Course</span><strong style="text-align:right;max-width:60%;">${q.title}</strong></div>
-          <div class="quote-row"><span>Seats &amp; Add-on</span><strong>${q.seats} × ${q.includeSandboxAddon ? "+Sandbox" : "Base"}</strong></div>
-          <div class="quote-row"><span>Cohort Date</span><strong>${this.cohortDate}</strong></div>
-          <div class="quote-row"><span>Open License</span><strong>${q.license}</strong></div>
-          <div class="quote-row"><span>Volume Discount</span><strong>${(q.discountBps / 100).toFixed(0)}%</strong></div>
+          <div class="quote-row"><span>Base (${q.seats} × ${formatUsd(unitCents)})</span><strong>${formatUsd(unitCents * q.seats)}</strong></div>
+          <div class="quote-row"><span>Cloud Sandbox (30d)</span><strong>${addonCents ? formatUsd(addonCents * q.seats) : "Not included"}</strong></div>
+          <div class="quote-row"><span>Cohort Start</span><strong>${escapeHtml(this.cohortDate)}</strong></div>
+          <div class="quote-row${savingsCents > 0 ? " savings" : ""}">
+            <span>Volume Discount (${discountPct}%)</span>
+            <strong>${savingsCents > 0 ? `-${formatUsd(savingsCents)}` : "$0.00"}</strong>
+          </div>
           <div class="quote-row total"><span>Total Ask (v${this.version})</span><strong>${q.askDisplay}</strong></div>
         `;
-      }
-    }
-
-    if (holdsEl) {
-      if (!this.holds.length) {
-        holdsEl.innerHTML = `<p class="small muted">No cohort holds recorded in this session yet.</p>`;
-      } else {
-        holdsEl.innerHTML = this.holds
-          .map(
-            (h) => `
-          <div class="hold-item">
-            <div><strong>${h.holdCode}</strong> · ${h.title} (${h.seats} seats, ${h.cohortDate})</div>
-            <div class="mono">${h.totalDisplay} · ${h.license}</div>
-          </div>`
-          )
-          .join("");
       }
     }
 
@@ -333,11 +465,6 @@ export class App {
       errorEl.textContent = this.lastError || "";
       errorEl.hidden = !this.lastError;
     }
-
-    const trackSelect = document.querySelector("#track-select");
-    const seatsInput = document.querySelector("#seats-input");
-    const addonInput = document.querySelector("#addon-input");
-    const dateSelect = document.querySelector("#cohort-date-select");
 
     if (trackSelect) {
       const count = trackSelect.options?.length ?? trackSelect.children?.length ?? 0;
@@ -351,8 +478,12 @@ export class App {
       }
       trackSelect.value = this.selectedTrackId;
     }
-    if (seatsInput && document.activeElement !== seatsInput) seatsInput.value = String(this.seats);
+
+    if (seatsInput && document.activeElement !== seatsInput) {
+      seatsInput.value = String(this.seats);
+    }
     if (addonInput) addonInput.checked = this.includeSandboxAddon;
+
     if (dateSelect) {
       const cal = getLiveCalendar();
       const optionCount = dateSelect.options?.length ?? dateSelect.children?.length ?? 0;
@@ -368,15 +499,231 @@ export class App {
     }
   }
 
+  renderBag() {
+    const countBadge = document.querySelector("#sf-bag-count");
+    const summaryEl = document.querySelector("#sf-bag-summary");
+    const listEl = document.querySelector("#sf-bag-list");
+    const totalCents = this.holds.reduce((sum, h) => sum + (Number(h.totalCents) || 0), 0);
+
+    if (countBadge) {
+      countBadge.textContent = String(this.holds.length);
+      countBadge.hidden = this.holds.length === 0;
+    }
+    if (summaryEl) {
+      summaryEl.textContent = this.holds.length
+        ? `${this.holds.length} hold${this.holds.length === 1 ? "" : "s"} · ${formatUsd(totalCents)} total`
+        : "0 holds saved locally";
+    }
+    if (!listEl) return;
+
+    listEl.innerHTML = "";
+    if (!this.holds.length) {
+      const empty = document.createElement("div");
+      empty.className = "sf-bag-empty";
+      empty.innerHTML = `
+        <strong>No cohort holds yet</strong>
+        <p class="small muted" style="margin:0;">Select any course to configure team seats, preview volume discounts, and reserve a hold.</p>
+      `;
+      listEl.appendChild(empty);
+      return;
+    }
+
+    for (const h of this.holds) {
+      const item = document.createElement("div");
+      item.className = "hold-item";
+      item.innerHTML = `
+        <div class="hold-item-top">
+          <div class="hold-item-title">${escapeHtml(h.title)}</div>
+          <span class="badge badge-cyan mono">${escapeHtml(h.holdCode)}</span>
+        </div>
+        <div class="hold-item-meta">
+          <span>${escapeHtml(h.seats)} seat${h.seats === 1 ? "" : "s"}${h.includeSandboxAddon ? " + Sandbox" : ""} · ${escapeHtml(h.cohortDate)}</span>
+          <strong class="mono">${escapeHtml(h.totalDisplay)}</strong>
+        </div>
+      `;
+      const foot = document.createElement("div");
+      foot.className = "hold-item-foot";
+      const meta = document.createElement("span");
+      meta.className = "small muted";
+      meta.textContent = `${h.license}${h.contactName ? ` · ${h.contactName}` : ""}`;
+      const removeBtn = document.createElement("button");
+      removeBtn.type = "button";
+      removeBtn.className = "btn btn-ghost btn-xs";
+      removeBtn.textContent = "Remove";
+      removeBtn.addEventListener("click", () => this.removeHold(h.holdCode));
+      foot.append(meta, removeBtn);
+      item.appendChild(foot);
+      listEl.appendChild(item);
+    }
+  }
+
+  render() {
+    if (typeof document === "undefined") return;
+    const catalogEl = document.querySelector("#catalog-grid");
+    const pageInfo = document.querySelector("#sf-page-info");
+    const pageButtons = document.querySelector("#sf-page-buttons");
+    const prevBtn = document.querySelector("#sf-prev-page");
+    const nextBtn = document.querySelector("#sf-next-page");
+    const resetBtn = document.querySelector("#sf-reset-filters");
+
+    const res = this.currentQueryResult();
+    const { items, total, page, pageSize, totalPages } = res;
+    const startIdx = total ? (page - 1) * pageSize + 1 : 0;
+    const endIdx = total ? Math.min(total, startIdx + items.length - 1) : 0;
+
+    if (resetBtn) resetBtn.hidden = !this.hasActiveFilters();
+
+    if (catalogEl) {
+      catalogEl.innerHTML = "";
+      if (!items.length) {
+        const empty = document.createElement("div");
+        empty.className = "course-empty";
+        empty.innerHTML = `<p class="muted" style="margin:0;">No courses match your current filters.</p>`;
+        const clearBtn = document.createElement("button");
+        clearBtn.type = "button";
+        clearBtn.className = "btn btn-secondary btn-sm";
+        clearBtn.textContent = "Reset Filters";
+        clearBtn.addEventListener("click", () => this.resetFilters());
+        empty.appendChild(clearBtn);
+        catalogEl.appendChild(empty);
+      }
+
+      for (const track of items) {
+        const card = document.createElement("article");
+        card.className = `course-card${track.id === this.selectedTrackId ? " selected" : ""}`;
+        card.setAttribute?.("tabindex", "0");
+        card.setAttribute?.("role", "button");
+        card.setAttribute?.("aria-label", `View details for ${track.title}`);
+
+        const media = document.createElement("div");
+        media.className = "course-media";
+        const img = document.createElement("img");
+        img.className = "course-thumb";
+        img.src = track.image;
+        img.width = 640;
+        img.height = 360;
+        img.loading = "lazy";
+        img.decoding = "async";
+        img.alt = track.title;
+
+        const overlay = document.createElement("div");
+        overlay.className = "course-media-overlay";
+        overlay.innerHTML = `
+          <span class="course-diff-chip">${escapeHtml(track.difficulty)}</span>
+          <span class="course-dur-chip">${escapeHtml(track.durationHours)}h</span>
+        `;
+        media.append(img, overlay);
+
+        const bodyDiv = document.createElement("div");
+        bodyDiv.className = "course-body";
+        const groupCls = GROUP_BADGE_CLASS[track.group] || "badge-navy";
+        bodyDiv.innerHTML = `
+          <div class="course-badges">
+            <span class="badge ${groupCls}">${escapeHtml(track.group)}</span>
+            <span class="badge badge-navy">${escapeHtml(track.license)}</span>
+          </div>
+          <h3 class="course-title">${escapeHtml(track.title)}</h3>
+          <p class="course-excerpt">${escapeHtml(track.excerpt)}</p>
+          <div class="course-stats">
+            <span class="course-rating"><span class="course-star">★</span> ${escapeHtml(track.rating.toFixed(1))}</span>
+            <span>· ${escapeHtml(formatLearners(track.learners))} learners</span>
+            <span>· ${escapeHtml(track.deliveryDays)}d SLA · ${escapeHtml(track.seatsAvailable)} left</span>
+          </div>
+        `;
+
+        const meta = document.createElement("div");
+        meta.className = "course-meta";
+        const priceWrap = document.createElement("div");
+        priceWrap.className = "course-price-wrap";
+        priceWrap.innerHTML = `<span class="course-price">${escapeHtml(formatUsd(track.askCents))}</span><span class="course-unit">/seat</span>`;
+
+        const actions = document.createElement("div");
+        actions.className = "course-actions";
+
+        const askBtn = document.createElement("button");
+        askBtn.type = "button";
+        askBtn.className = "btn btn-ghost btn-xs";
+        askBtn.textContent = "Ask AI";
+        askBtn.title = `Ask SkillForge AI about ${track.title}`;
+        askBtn.addEventListener("click", (e) => {
+          e.stopPropagation?.();
+          this.selectTrack({ trackId: track.id });
+          this.onAskCourse?.(track);
+        });
+
+        const viewBtn = document.createElement("button");
+        viewBtn.type = "button";
+        viewBtn.className = "btn btn-secondary btn-xs";
+        viewBtn.textContent = "View Details";
+        viewBtn.addEventListener("click", (e) => {
+          e.stopPropagation?.();
+          this.openCourseModal(track.id);
+        });
+
+        actions.append(askBtn, viewBtn);
+        meta.append(priceWrap, actions);
+        bodyDiv.appendChild(meta);
+        card.append(media, bodyDiv);
+
+        card.addEventListener("click", () => this.openCourseModal(track.id));
+        card.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault?.();
+            this.openCourseModal(track.id);
+          }
+        });
+
+        catalogEl.appendChild(card);
+      }
+    }
+
+    if (pageInfo) {
+      pageInfo.textContent = total
+        ? `Showing ${startIdx}–${endIdx} of ${total} courses`
+        : "Showing 0 courses";
+    }
+    if (prevBtn) prevBtn.disabled = page <= 1;
+    if (nextBtn) nextBtn.disabled = page >= totalPages;
+
+    if (pageButtons) {
+      pageButtons.innerHTML = "";
+      const pagesToShow = Math.max(1, totalPages);
+      for (let i = 1; i <= pagesToShow; i++) {
+        const pBtn = document.createElement("button");
+        pBtn.type = "button";
+        pBtn.className = `sf-page-btn${i === page ? " active" : ""}`;
+        pBtn.textContent = String(i);
+        pBtn.setAttribute?.("aria-label", `Page ${i}`);
+        if (i === page) pBtn.setAttribute?.("aria-current", "page");
+        pBtn.addEventListener("click", () => {
+          this.currentPage = i;
+          this.render();
+          document.querySelector("#catalog-section")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+        });
+        pageButtons.appendChild(pBtn);
+      }
+    }
+
+    this.renderCheckoutFields();
+    this.renderBag();
+  }
+
   bindDom() {
     if (typeof document === "undefined") return;
 
+    const deskUrl = resolveDeskUrl();
+    const deskLink = document.querySelector("#arbitermesh-link");
+    const footerDeskLink = document.querySelector("#sf-footer-desk-link");
+    deskLink?.setAttribute?.("href", deskUrl);
+    footerDeskLink?.setAttribute?.("href", deskUrl);
+
     let initialTheme = "light";
     try {
-      const saved = localStorage.getItem("sf-theme");
+      const saved = globalThis.localStorage?.getItem?.(THEME_STORAGE_KEY);
       if (saved === "dark" || saved === "light") initialTheme = saved;
     } catch {}
     this.applyTheme(initialTheme);
+    this.renderDynamicCopy();
 
     document.querySelector("#sf-theme-btn")?.addEventListener("click", () => {
       const cur = document.documentElement?.getAttribute?.("data-theme") === "dark" ? "dark" : "light";
@@ -385,15 +732,79 @@ export class App {
 
     const catBar = document.querySelector("#sf-category-pills");
     if (catBar?.children) {
+      const existingGroups = new Set(
+        Array.from(catBar.children).map((el) => el.getAttribute?.("data-group") || "")
+      );
+      if (!existingGroups.size) {
+        const allBtn = document.createElement("button");
+        allBtn.type = "button";
+        allBtn.className = "sf-cat-btn active";
+        allBtn.setAttribute("data-group", "All");
+        allBtn.textContent = `All (${COURSES.length})`;
+        catBar.appendChild(allBtn);
+        for (const group of COURSE_GROUPS) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "sf-cat-btn";
+          btn.setAttribute("data-group", group);
+          btn.textContent = group;
+          catBar.appendChild(btn);
+        }
+      }
       for (const btn of catBar.children) {
         btn.addEventListener("click", () => {
-          this.activeGroup = btn.getAttribute("data-group") || "All";
+          this.activeGroup = btn.getAttribute?.("data-group") || "All";
           this.currentPage = 1;
-          for (const other of catBar.children) other.classList?.toggle("active", other === btn);
+          this.syncCategoryActive();
           this.render();
         });
       }
     }
+
+    const diffSelect = document.querySelector("#sf-difficulty-select");
+    if (diffSelect && !(diffSelect.options?.length > 1 || diffSelect.children?.length > 1)) {
+      for (const level of DIFFICULTY_LEVELS) {
+        const opt = document.createElement("option");
+        opt.value = level;
+        opt.textContent = level;
+        diffSelect.appendChild(opt);
+      }
+    }
+
+    const licSelect = document.querySelector("#sf-license-select");
+    if (licSelect && !(licSelect.options?.length > 1 || licSelect.children?.length > 1)) {
+      for (const lic of OPEN_LICENSES) {
+        const opt = document.createElement("option");
+        opt.value = lic;
+        opt.textContent = lic;
+        licSelect.appendChild(opt);
+      }
+    }
+
+    diffSelect?.addEventListener("change", (e) => {
+      this.activeDifficulty = e.target.value || "all";
+      this.currentPage = 1;
+      this.render();
+    });
+    licSelect?.addEventListener("change", (e) => {
+      this.activeLicense = e.target.value || "all";
+      this.currentPage = 1;
+      this.render();
+    });
+    document.querySelector("#sf-sort-select")?.addEventListener("change", (e) => {
+      this.sortBy = e.target.value || "featured";
+      this.currentPage = 1;
+      this.render();
+    });
+    document.querySelector("#sf-per-page-select")?.addEventListener("change", (e) => {
+      const n = Number(e.target.value);
+      if (n === 8 || n === 12) {
+        this.pageSize = n;
+        this.currentPage = 1;
+        this.render();
+      }
+    });
+    document.querySelector("#sf-reset-filters")?.addEventListener("click", () => this.resetFilters());
 
     document.querySelector("#sf-search-input")?.addEventListener("input", (e) => {
       this.searchQuery = e.target.value || "";
@@ -402,13 +813,47 @@ export class App {
     });
 
     document.querySelector("#sf-prev-page")?.addEventListener("click", () => {
-      if (this.currentPage > 1) { this.currentPage -= 1; this.render(); }
+      if (this.currentPage > 1) {
+        this.currentPage -= 1;
+        this.render();
+        document.querySelector("#catalog-section")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      }
     });
     document.querySelector("#sf-next-page")?.addEventListener("click", () => {
       this.currentPage += 1;
       this.render();
+      document.querySelector("#catalog-section")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
     });
 
+    // Reservations Bag Drawer
+    document.querySelector("#sf-bag-btn")?.addEventListener("click", () => this.setBagOpen(true));
+    document.querySelector("#sf-bag-close")?.addEventListener("click", () => this.setBagOpen(false));
+    document.querySelector("#sf-bag-backdrop")?.addEventListener("click", () => this.setBagOpen(false));
+    document.querySelector("#sf-bag-browse-btn")?.addEventListener("click", () => {
+      this.setBagOpen(false);
+      document.querySelector("#catalog-section")?.scrollIntoView?.({ behavior: "smooth" });
+    });
+
+    // Course Detail & Checkout Modal
+    const courseDlg = document.querySelector("#sf-course-dialog");
+    document.querySelector("#sf-cd-close")?.addEventListener("click", () => this.closeCourseModal());
+    courseDlg?.addEventListener("click", (e) => {
+      if (e.target === courseDlg) this.closeCourseModal();
+    });
+    document.querySelector("#sf-cd-ask-btn")?.addEventListener("click", () => {
+      const track = COURSES.find((c) => c.id === this.selectedTrackId) || COURSES[0];
+      this.closeCourseModal();
+      this.onAskCourse?.(track);
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        const bag = document.querySelector("#sf-bag-drawer");
+        if (bag?.classList?.contains?.("open")) this.setBagOpen(false);
+      }
+    });
+
+    // Checkout form bindings inside modal
     const trackSelect = document.querySelector("#track-select");
     const seatsInput = document.querySelector("#seats-input");
     const addonInput = document.querySelector("#addon-input");
@@ -416,12 +861,14 @@ export class App {
     const holdForm = document.querySelector("#hold-form");
 
     const syncSelection = () => {
+      const nextTrackId = trackSelect?.value || this.selectedTrackId;
       this.selectTrack({
-        trackId: trackSelect?.value,
+        trackId: nextTrackId,
         seats: Number(seatsInput?.value || 1),
         includeSandboxAddon: Boolean(addonInput?.checked),
-        cohortDate: dateSelect?.value,
+        cohortDate: dateSelect?.value || this.cohortDate,
       });
+      this.populateCourseDialog(this.selectedTrackId);
     };
 
     trackSelect?.addEventListener("change", syncSelection);
@@ -434,8 +881,10 @@ export class App {
     dateSelect?.addEventListener("change", syncSelection);
 
     document.querySelector("#sf-negotiate-link")?.addEventListener("click", () => {
-      const deskUrl = document.querySelector("#arbitermesh-link")?.getAttribute("href") || "https://arbitermesh-desk.pages.dev/";
-      if (typeof window !== "undefined") window.open(`${deskUrl}?track=${encodeURIComponent(this.selectedTrackId)}`, "_blank", "noopener");
+      const targetBase = resolveDeskUrl();
+      if (typeof window !== "undefined") {
+        window.open(`${targetBase}?track=${encodeURIComponent(this.selectedTrackId)}`, "_blank", "noopener");
+      }
     });
 
     holdForm?.addEventListener("submit", (event) => {
@@ -452,9 +901,10 @@ export class App {
         expectedTotalCents: quoted.ok ? quoted.quote.askCents : 0,
       });
       if (res.ok) {
-        holdForm.reset();
+        holdForm.reset?.();
+        this.closeCourseModal();
+        this.setBagOpen(true);
         this.notify(`Hold confirmed: ${res.hold.holdCode}`);
-        this.render();
       }
     });
   }

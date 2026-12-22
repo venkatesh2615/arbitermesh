@@ -4,6 +4,15 @@ import {
   getLiveCalendar,
 } from "../catalog.js";
 
+function escapeHtml(raw) {
+  return String(raw ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 /**
  * Origin-isolated confirmation window for cross-site seat holds initiated from
  * approved partner origins (ArbiterMesh Desk). Visitor PII is entered strictly in
@@ -74,10 +83,24 @@ export class ReserveWindow {
 
   static renderForm(state, resolve) {
     document.title = "Confirm Cohort Hold — SkillForge Academy";
+    try {
+      const savedTheme = globalThis.localStorage?.getItem?.("sf-theme");
+      if (savedTheme === "dark" || savedTheme === "light") {
+        document.documentElement?.setAttribute?.("data-theme", savedTheme);
+      }
+    } catch {}
+
     const link = document.createElement("link");
     link.rel = "stylesheet";
     link.href = new URL("../styles.css", import.meta.url).href;
     document.head.appendChild(link);
+
+    const caller = escapeHtml(state.callerOrigin || "partner");
+    const title = escapeHtml(state.quote.title);
+    const addonLabel = state.quote.includeSandboxAddon ? "+30d Cloud Sandbox" : "Course only";
+    const cohortDate = escapeHtml(state.args.cohortDate);
+    const attribution = escapeHtml(state.quote.attributionText);
+    const totalDisplay = escapeHtml(state.quote.askDisplay);
 
     document.body.innerHTML = "";
     const main = document.createElement("main");
@@ -86,22 +109,28 @@ export class ReserveWindow {
       <header class="bridge-head">
         <span class="pill pill-bridge">Origin-Isolated Confirmation</span>
         <h1>Reserve Cohort Hold on SkillForge Academy</h1>
-        <p class="muted">Requested from <strong>${state.callerOrigin}</strong>. Your contact details remain on SkillForge Academy and are never sent to AI models or the calling site.</p>
+        <p class="muted">Requested from <strong>${caller}</strong>. Your contact details remain on SkillForge Academy and are never sent to AI models or the calling site.</p>
       </header>
       <section class="bridge-summary">
-        <div><span>Track</span><strong>${state.quote.title}</strong></div>
-        <div><span>Seats</span><strong>${state.quote.seats} (${state.quote.includeSandboxAddon ? "+30d Cloud Sandbox" : "Course only"})</strong></div>
-        <div><span>Cohort Date</span><strong>${state.args.cohortDate}</strong></div>
-        <div><span>Attribution</span><strong>${state.quote.attributionText}</strong></div>
-        <div><span>Total Ask</span><strong>${state.quote.askDisplay}</strong></div>
+        <div><span>Track</span><strong>${title}</strong></div>
+        <div><span>Seats</span><strong>${escapeHtml(state.quote.seats)} (${addonLabel})</strong></div>
+        <div><span>Cohort Date</span><strong>${cohortDate}</strong></div>
+        <div><span>Attribution</span><strong>${attribution}</strong></div>
+        <div><span>Total Ask</span><strong>${totalDisplay}</strong></div>
       </section>
       <form id="bridge-reserve-form" class="bridge-form">
-        <label>Full Name <input id="bw-name" type="text" required maxlength="80" autocomplete="name" /></label>
-        <label>Work or Personal Email <input id="bw-email" type="email" required maxlength="120" autocomplete="email" /></label>
+        <div class="field">
+          <label for="bw-name">Full Name</label>
+          <input id="bw-name" type="text" required maxlength="80" autocomplete="name" placeholder="Alex Mercer" />
+        </div>
+        <div class="field">
+          <label for="bw-email">Work or Personal Email</label>
+          <input id="bw-email" type="email" required maxlength="120" autocomplete="email" placeholder="alex@example.org" />
+        </div>
         <p id="bw-error" class="error-text" hidden></p>
         <div class="bridge-actions">
-          <button type="button" id="bw-cancel" class="btn-secondary">Keep browsing</button>
-          <button type="submit" class="btn-primary">Confirm cohort hold</button>
+          <button type="button" id="bw-cancel" class="btn btn-secondary">Keep browsing</button>
+          <button type="submit" class="btn btn-primary">Confirm cohort hold</button>
         </div>
       </form>
     `;

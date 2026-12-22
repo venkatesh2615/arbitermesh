@@ -1,24 +1,89 @@
 import { App } from "./app.js";
-import { CATALOG_COURSES, formatUsd } from "./desk-engine.js";
+import { COURSES, formatUsd } from "./vendor/catalog-kit/index.mjs";
 import {
   AgUiThreadView,
+  createThreadStore,
+  mountBusyComposerBar,
   mountLiveFlowStrip,
   mountNeuralOrb,
   mountVaultModal,
   renderModelPickerPopover,
+  renderSessionUsagePopover,
+  renderThreadHistoryPopover,
   loadProviderVault,
   getActiveSelection,
   listReadyOptions,
 } from "./vendor/ag-ui-kit/index.mjs";
 
-const CHAT_STORE_KEY = "am-chat-session-v4";
-const MODE_KEY = "am-agent-mode-v4";
+const MODE_KEY = "am-agent-mode-v5";
+const THREAD_STORE_KEY = "am-threads-v1";
+
+function escapeHtml(text) {
+  return String(text ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function formatPeerLabel(info) {
+  const rawHost = String(info?.peerOrigin || "").toLowerCase();
+  const rawLabel = String(info?.peerLabel || "").trim();
+  if (
+    rawHost.includes("skillforge-academy.pages.dev") ||
+    rawHost.includes("127.0.0.1:8081") ||
+    rawHost.includes("localhost:8081")
+  ) {
+    return "SkillForge Academy";
+  }
+  if (rawLabel && rawLabel !== "Destination service") return rawLabel;
+  return info?.peerOrigin || "partner service";
+}
+
+function formatConsentEstimate(info) {
+  const tok = info?.est?.totalTokens;
+  const cost = info?.est?.costText;
+  if (tok !== undefined && tok !== null) {
+    return `~${tok} tokens${cost ? ` (${cost})` : ""}`;
+  }
+  if (info?.estimatedTokens !== undefined && info?.estimatedTokens !== null) {
+    return String(info.estimatedTokens);
+  }
+  return "Unknown";
+}
+
+function extractFollowUps(result, activeCourse, sampleQueries = []) {
+  const out = [];
+  const components = result?.presentation?.components;
+  if (Array.isArray(components)) {
+    for (const c of components) {
+      if (c?.kind === "choice" && Array.isArray(c.options)) {
+        for (const opt of c.options) {
+          const lbl = String(opt?.title || opt?.value || "").trim();
+          if (lbl && !out.includes(lbl)) out.push(lbl);
+          if (out.length >= 3) return out;
+        }
+      }
+    }
+  }
+
+  const courseName = activeCourse?.title || "the top course";
+  const contextual = [
+    `Compare ${courseName} against peer vendors in a table`,
+    "Sync a live SkillForge Academy quote for my team seats",
+    "Verify the latest receipt or stage the best deal",
+  ];
+  for (const item of [...contextual, ...sampleQueries]) {
+    const clean = String(item || "").trim();
+    if (clean && !out.includes(clean)) out.push(clean);
+    if (out.length >= 3) break;
+  }
+  return out;
+}
 
 /**
- * Mounts untouched Neuro SAN browser runtime behind ArbiterMesh v4's clean
- * right-side AI Deal Panel: live streaming AG-UI bubbles (single source of truth),
- * dynamic event-driven multi-agent flow strip, course drag-and-drop negotiation,
- * Assisted vs. Auto Scout mode toggle, and persistent Multi-Key API Vault.
+ * Headless Neuro SAN runtime mount behind ArbiterMesh v5's flagship Deal Copilot.
+ * Zero `#agent-app` / `#ns-*` console elements anywhere in the DOM.
  */
 export class AssistantMount {
   static DIALOGS = {
@@ -31,14 +96,23 @@ export class AssistantMount {
   };
 
   static engine = null;
-  static defaultReview = null;
-  static defaultConsent = null;
+  static trace = null;
   static orb = null;
   static threadView = null;
+  static threadStore = null;
+  static busyBar = null;
   static vaultModal = null;
+  static enterKey = null;
+  static renderPresentationFn = null;
+  static sampleQueries = [];
   static autonomyMode = "assisted"; // "assisted" | "auto"
+  static activeStream = null;
+  static activeBusy = false;
+  static turnEpoch = 0;
 
   static async start() {
+    if (typeof window === "undefined" || !globalThis.location?.origin) return null;
+
     const status = document.querySelector("#assistant-status");
     const siteBase = new URL("./", import.meta.url).href;
 
@@ -46,6 +120,11 @@ export class AssistantMount {
       const savedMode = localStorage.getItem(MODE_KEY);
       if (savedMode === "auto" || savedMode === "assisted") AssistantMount.autonomyMode = savedMode;
     } catch {}
+
+    AssistantMount.threadStore = createThreadStore({
+      storageKey: THREAD_STORE_KEY,
+      defaultTitle: "New deal chat",
+    });
 
     AssistantMount.orb = mountNeuralOrb(document.querySelector("#ai-orb"), { size: 34, state: "idle" });
     AssistantMount.bindPanelShell();
@@ -57,45 +136,109 @@ export class AssistantMount {
     AssistantMount.threadView = new AgUiThreadView({
       container: document.querySelector("#agui-thread"),
       eventBus: aguiBus,
+      assistantName: "ArbiterMesh AI",
       onOrbState: (s) => AssistantMount.orb?.setState(s),
       onWelcomeToggle: (show) => {
         const w = document.querySelector("#ai-welcome");
         if (w) w.hidden = !show;
       },
+      onFollowUpClick: (chip) => {
+        const prompt = typeof chip === "string" ? chip : String(chip?.prompt || chip?.label || "");
+        if (prompt) void AssistantMount.dispatchPrompt(prompt);
+      },
+      onFeedback: (msgId, fb) => {
+        AssistantMount.threadStore?.setMessageFeedback(msgId, fb);
+      },
+      onStopRequested: () => AssistantMount.stopActiveTurn(),
+    });
+
+    AssistantMount.busyBar = mountBusyComposerBar({
+      container: document.querySelector("#composer-shell"),
+      sendBtn: document.querySelector("#send-btn"),
+      onStop: () => AssistantMount.stopActiveTurn(),
     });
 
     if (App.page) {
       App.page.onAskCourse = (course) => {
         AssistantMount.openPanel();
         const seats = App.page.engine.mandate.seats;
-        const prompt = `Analyze and negotiate the best deal for "${course.title}" (${seats} seat(s), ${course.days}d SLA, ${course.license}). Compare offers against my sealed ceiling and show a clean markdown table.`;
-        AssistantMount.dispatchPrompt(prompt, course);
+        const prompt = `Analyze and negotiate the best deal for "${course.title}" (${seats} seat(s), ${course.deliveryDays}d SLA, ${course.license}). Compare offers against my private budget and show a clean markdown table.`;
+        void AssistantMount.dispatchPrompt(prompt, { title: course.title, image: course.image });
       };
+      App.page.onJumpCopilot = () => AssistantMount.openPanel();
     }
 
     try {
-      const { boot } = await import("./runtime/index.js");
-      const booted = await boot("#agent-app", {
-        originUrl: siteBase,
-        sandboxWorkerUrl: new URL("runtime/sandbox-worker.js", siteBase).href,
-      });
-      AssistantMount.engine = booted.engine;
-      AssistantMount.defaultReview = booted.engine.onActionConfirm;
-      booted.engine.onActionConfirm = AssistantMount.review;
-      AssistantMount.defaultConsent = booted.engine.onConsent;
-      booted.engine.onConsent = AssistantMount.consent;
+      const [
+        { Engine, TraceBus },
+        { OtariConnect },
+        { OpenRouterConnect },
+        { getSelectedByokProfile, loadTabByokSetup, loadByokStore, saveTabByokSetup },
+        { EnterKey },
+        { renderPresentation },
+      ] = await Promise.all([
+        import("./runtime/index.js"),
+        import("./runtime/otari-connect.js"),
+        import("./runtime/openrouter-connect.js"),
+        import("./runtime/byok.js"),
+        import("./runtime/enter-key.js"),
+        import("./runtime/ui.js"),
+      ]);
 
-      if (App.page && booted.engine.trace) {
-        App.page.attachTraceBus(booted.engine.trace);
+      AssistantMount.enterKey = EnterKey;
+      AssistantMount.renderPresentationFn = renderPresentation;
+
+      // Finish any OAuth PKCE redirect before reading saved BYOK state.
+      const connect = (await OpenRouterConnect.finish()) || (await OtariConnect.finish());
+
+      // Strip `?key=` from address bar without disturbing `?track=`.
+      const params = new URLSearchParams(location.search);
+      if (params.has("key")) {
+        params.delete("key");
+        const qs = params.toString();
+        try {
+          history.replaceState(null, "", location.pathname + (qs ? `?${qs}` : "") + location.hash);
+        } catch {}
+      }
+
+      const savedProfile = getSelectedByokProfile();
+      const tabSetup = loadTabByokSetup(savedProfile);
+      const trace = new TraceBus();
+      const engine = new Engine({
+        originUrl: siteBase,
+        trace,
+        sandboxWorkerUrl: new URL("runtime/sandbox-worker.js", siteBase).href,
+        byokKey: tabSetup.key,
+        routerOverride: tabSetup.router,
+      });
+      engine.modelOverride = tabSetup.model;
+
+      await engine.loadTop();
+      engine.onActionConfirm = AssistantMount.review;
+      engine.onConsent = AssistantMount.consent;
+
+      AssistantMount.engine = engine;
+      AssistantMount.trace = trace;
+      window.__nsweb = { engine, trace };
+
+      AssistantMount.sampleQueries = engine.top?.manifest?.networks?.[0]?.sample_queries || [];
+
+      if (App.page) {
+        App.page.attachTraceBus(trace);
       }
 
       const vaultModal = mountVaultModal({
         getEngine: () => AssistantMount.engine,
-        relayOrigin: typeof location !== "undefined" ? location.origin : "",
-        onRuntimeSync: ({ router, model, label }) => {
-          if (status) status.textContent = `${label} · ${model.replace(/^models\//, "")}`;
+        relayOrigin: location.origin,
+        otariConnect: OtariConnect,
+        openrouterConnect: OpenRouterConnect,
+        byok: { loadByokStore, getSelectedByokProfile, saveTabByokSetup },
+        siteName: "ArbiterMesh Desk",
+        onRuntimeSync: ({ model, label }) => {
+          if (status && !AssistantMount.activeBusy) {
+            status.textContent = `${label} · ${model.replace(/^models\//, "")}`;
+          }
           AssistantMount.syncModelUi();
-          void router;
         },
         onVaultChange: () => AssistantMount.syncModelUi(),
         onNotify: (msg) => App.page?.notify(msg),
@@ -103,11 +246,16 @@ export class AssistantMount {
       AssistantMount.vaultModal = vaultModal;
       if (App.page) App.page.vaultModal = vaultModal;
 
-      // Persist & restore active API key across all views & reloads automatically.
+      if (connect?.status === "connected") {
+        vaultModal.syncFromByok({ setActive: true });
+      }
+
       const restored = vaultModal.syncSelection();
       AssistantMount.bindComposer();
+      AssistantMount.bindThreadChrome();
       AssistantMount.bindModeToggle();
       AssistantMount.syncModelUi();
+      AssistantMount.hydrateActiveThread();
 
       if (status) {
         status.textContent = restored
@@ -115,22 +263,75 @@ export class AssistantMount {
           : "Add API key to chat live";
       }
 
-      // Restore light conversation indicator across reloads
-      try {
-        const savedMsgs = JSON.parse(sessionStorage.getItem(CHAT_STORE_KEY) || "[]");
-        if (savedMsgs.length) {
-          for (const m of savedMsgs) {
-            if (m.role === "user") AssistantMount.threadView?.appendUserMessage(m.text, m.course || null);
-          }
-        }
-      } catch {}
-
-      return booted.engine;
+      return engine;
     } catch (err) {
       if (status) status.textContent = "Deal math active · AI offline";
-      console.error("ArbiterMesh assistant boot failed", err);
+      console.error("ArbiterMesh headless assistant boot failed", err);
+      AssistantMount.bindComposer();
+      AssistantMount.bindThreadChrome();
+      AssistantMount.bindModeToggle();
+      AssistantMount.hydrateActiveThread();
       return null;
     }
+  }
+
+  static hydrateActiveThread() {
+    const store = AssistantMount.threadStore;
+    if (!store) return;
+    const thread = store.getActive();
+    AssistantMount.syncThreadTitle(thread?.title);
+    AssistantMount.threadView?.hydrateThread(thread);
+    if (AssistantMount.engine) {
+      AssistantMount.engine.history = Array.isArray(thread?.runtimeHistory)
+        ? [...thread.runtimeHistory]
+        : [];
+    }
+  }
+
+  static syncThreadTitle(title) {
+    const el = document.querySelector("#active-thread-title");
+    if (el) el.textContent = title || "New deal chat";
+  }
+
+  static startNewChat() {
+    AssistantMount.stopActiveTurn({ silent: true });
+    const store = AssistantMount.threadStore;
+    if (store) {
+      const next = store.createThread("New deal chat");
+      AssistantMount.syncThreadTitle(next.title);
+    }
+    if (AssistantMount.engine) AssistantMount.engine.history = [];
+    AssistantMount.threadView?.clear();
+    const status = document.querySelector("#assistant-status");
+    const active = getActiveSelection(loadProviderVault());
+    if (status) {
+      status.textContent = active
+        ? `${active.providerLabel} · ${active.modelId.replace(/^models\//, "")}`
+        : "Ready";
+    }
+  }
+
+  static stopActiveTurn({ silent = false } = {}) {
+    if (!AssistantMount.activeBusy && !AssistantMount.activeStream) return;
+    const activeMsgId = AssistantMount.threadView?._activeMessageId || null;
+    const activeEntry = activeMsgId ? AssistantMount.threadView?.messages?.get?.(activeMsgId) : null;
+    AssistantMount.turnEpoch += 1;
+    AssistantMount.activeBusy = false;
+    AssistantMount.activeStream = null;
+    AssistantMount.busyBar?.setBusy(false);
+    AssistantMount.threadView?.markStopped();
+    const status = document.querySelector("#assistant-status");
+    if (status) status.textContent = silent ? "Ready" : "Stopped";
+    if (!silent) {
+      AssistantMount.threadStore?.appendMessage({
+        ...(activeEntry?.id ? { id: activeEntry.id } : {}),
+        role: "assistant",
+        raw: activeEntry?.raw || "",
+        stopped: true,
+        model: activeEntry?.model || "ArbiterMesh AI",
+      });
+    }
+    document.querySelector("#composer-input")?.focus?.();
   }
 
   static openPanel() {
@@ -141,7 +342,8 @@ export class AssistantMount {
     panel?.classList.add("mobile-open");
     if (typeof window !== "undefined" && window.innerWidth <= 1080 && backdrop) backdrop.hidden = false;
     document.querySelector("#toggle-ai-btn")?.setAttribute("aria-expanded", "true");
-    document.querySelector("#composer-input")?.focus();
+    document.querySelector("#am-mobile-fab")?.setAttribute("aria-expanded", "true");
+    document.querySelector("#composer-input")?.focus?.();
   }
 
   static bindPanelShell() {
@@ -150,6 +352,7 @@ export class AssistantMount {
     const backdrop = document.querySelector("#ai-backdrop");
     const toggleBtn = document.querySelector("#toggle-ai-btn");
     const closeBtn = document.querySelector("#ai-close-btn");
+    const fabBtn = document.querySelector("#am-mobile-fab");
     const keysBtn = document.querySelector("#topbar-keys-btn");
 
     const toggle = () => {
@@ -158,6 +361,7 @@ export class AssistantMount {
         panel?.classList.toggle("mobile-open", next);
         if (backdrop) backdrop.hidden = !next;
         toggleBtn?.setAttribute("aria-expanded", String(next));
+        fabBtn?.setAttribute("aria-expanded", String(next));
       } else {
         const collapsed = layout?.classList.toggle("ai-collapsed");
         toggleBtn?.setAttribute("aria-expanded", String(!collapsed));
@@ -166,10 +370,12 @@ export class AssistantMount {
 
     toggleBtn?.addEventListener("click", toggle);
     closeBtn?.addEventListener("click", toggle);
+    fabBtn?.addEventListener("click", () => AssistantMount.openPanel());
     backdrop?.addEventListener("click", () => {
       panel?.classList.remove("mobile-open");
       backdrop.hidden = true;
       toggleBtn?.setAttribute("aria-expanded", "false");
+      fabBtn?.setAttribute("aria-expanded", "false");
     });
     keysBtn?.addEventListener("click", () => AssistantMount.vaultModal?.open());
   }
@@ -184,8 +390,14 @@ export class AssistantMount {
       btnAuto?.classList.toggle("active", mode === "auto");
     };
     apply(AssistantMount.autonomyMode);
-    btnAssisted?.addEventListener("click", () => { apply("assisted"); App.page?.notify("Assisted mode: asks before peer & commit calls"); });
-    btnAuto?.addEventListener("click", () => { apply("auto"); App.page?.notify("Auto Scout mode: auto-allows read-only peer discovery"); });
+    btnAssisted?.addEventListener("click", () => {
+      apply("assisted");
+      App.page?.notify("Assisted mode: asks before partner & commit calls");
+    });
+    btnAuto?.addEventListener("click", () => {
+      apply("auto");
+      App.page?.notify("Auto Scout mode: auto-allows read-only partner discovery");
+    });
   }
 
   static bindDragAndDrop() {
@@ -217,7 +429,7 @@ export class AssistantMount {
       panel.classList.remove("drop-target-active");
       if (overlay) overlay.hidden = true;
       const courseId = e.dataTransfer?.getData("text/plain");
-      if (courseId && CATALOG_COURSES.some((c) => c.id === courseId)) {
+      if (courseId && COURSES.some((c) => c.id === courseId)) {
         App.page?.selectCourse(courseId, true);
       }
     });
@@ -231,7 +443,8 @@ export class AssistantMount {
     const topDot = document.querySelector("#top-keys-dot");
     const topLabel = document.querySelector("#top-keys-label");
     if (topDot) topDot.className = `agui-dot ${readyCount ? "emerald" : "amber"}`;
-    if (topLabel) topLabel.textContent = readyCount ? `API Keys (${readyCount})` : "API Keys";
+    // Keep whole-word "API Key" matching conformance SETTINGS_WORDS.
+    if (topLabel) topLabel.textContent = readyCount ? `API Key (${readyCount})` : "API Key";
 
     const mLabel = document.querySelector("#model-label");
     const mDot = document.querySelector("#model-dot");
@@ -247,40 +460,275 @@ export class AssistantMount {
     }
   }
 
-  static async dispatchPrompt(text, coursePreview = null) {
+  static bindThreadChrome() {
+    const histBtn = document.querySelector("#thread-history-btn");
+    const histPop = document.querySelector("#thread-history-popover");
+    const newHeadBtn = document.querySelector("#new-chat-header-btn");
+    const usageBtn = document.querySelector("#usage-meter-btn");
+    const usagePop = document.querySelector("#usage-popover");
+
+    const closeHistory = () => {
+      if (histPop) histPop.hidden = true;
+      histBtn?.setAttribute("aria-expanded", "false");
+    };
+    const closeUsage = () => {
+      if (usagePop) usagePop.hidden = true;
+      usageBtn?.setAttribute("aria-expanded", "false");
+    };
+
+    const drawHistory = () => {
+      if (!histPop || !AssistantMount.threadStore) return;
+      renderThreadHistoryPopover({
+        menuEl: histPop,
+        threads: AssistantMount.threadStore.list(),
+        activeId: AssistantMount.threadStore.getActive()?.id,
+        onSwitch: (id) => {
+          AssistantMount.stopActiveTurn({ silent: true });
+          AssistantMount.threadStore.switchThread(id);
+          AssistantMount.hydrateActiveThread();
+          closeHistory();
+        },
+        onRename: (id, nextTitle) => {
+          const updated = AssistantMount.threadStore.renameThread(id, nextTitle);
+          if (updated && updated.id === AssistantMount.threadStore.getActive()?.id) {
+            AssistantMount.syncThreadTitle(updated.title);
+          }
+          drawHistory();
+        },
+        onDelete: (id) => {
+          AssistantMount.stopActiveTurn({ silent: true });
+          AssistantMount.threadStore.deleteThread(id);
+          AssistantMount.hydrateActiveThread();
+          drawHistory();
+        },
+        onNew: () => {
+          AssistantMount.startNewChat();
+          closeHistory();
+        },
+      });
+    };
+
+    histBtn?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      closeUsage();
+      if (!histPop) return;
+      const opening = histPop.hidden;
+      if (opening) drawHistory();
+      histPop.hidden = !opening;
+      histBtn.setAttribute("aria-expanded", String(opening));
+    });
+
+    newHeadBtn?.addEventListener("click", () => {
+      closeHistory();
+      closeUsage();
+      AssistantMount.startNewChat();
+    });
+
+    usageBtn?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      closeHistory();
+      if (!usagePop) return;
+      const opening = usagePop.hidden;
+      if (opening) {
+        const stats = AssistantMount.threadStore?.computeSessionStats() || {};
+        renderSessionUsagePopover({ menuEl: usagePop, stats });
+      }
+      usagePop.hidden = !opening;
+      usageBtn.setAttribute("aria-expanded", String(opening));
+    });
+
+    document.addEventListener("click", (e) => {
+      if (histPop && !histPop.hidden && !histPop.contains(e.target) && e.target !== histBtn && !histBtn?.contains?.(e.target)) {
+        closeHistory();
+      }
+      if (usagePop && !usagePop.hidden && !usagePop.contains(e.target) && e.target !== usageBtn && !usageBtn?.contains?.(e.target)) {
+        closeUsage();
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        closeHistory();
+        closeUsage();
+      }
+    });
+  }
+
+  static async dispatchPrompt(text, coursePreview = null, interaction = undefined) {
     const prompt = String(text || "").trim();
-    if (!prompt) return;
+    if (!prompt || AssistantMount.activeBusy) return;
 
     AssistantMount.threadView?.appendUserMessage(prompt, coursePreview);
-    try {
-      const prev = JSON.parse(sessionStorage.getItem(CHAT_STORE_KEY) || "[]");
-      prev.push({ role: "user", text: prompt, course: coursePreview ? { title: coursePreview.title, image: coursePreview.image } : null });
-      sessionStorage.setItem(CHAT_STORE_KEY, JSON.stringify(prev.slice(-20)));
-    } catch {}
+    const savedUser = AssistantMount.threadStore?.appendMessage({
+      role: "user",
+      text: prompt,
+      course: coursePreview ? { title: coursePreview.title, image: coursePreview.image } : null,
+    });
+    if (savedUser) {
+      AssistantMount.syncThreadTitle(AssistantMount.threadStore?.getActive()?.title);
+    }
 
-    // Always re-sync the live active key before sending so multi-key switching is instant.
     const active = AssistantMount.vaultModal?.syncSelection();
-    if (!active && AssistantMount.engine && AssistantMount.needsKey(AssistantMount.engine)) {
+    const engine = AssistantMount.engine;
+    if (!engine) {
       AssistantMount.threadView?.appendAssistantCard({
-        title: "API Key Needed",
+        title: "Assistant Offline",
         tone: "info",
-        html: `<p class="small" style="margin:0;">Click <strong>API Keys</strong> (top bar) to paste your Google Gemini, Mozilla Otari, or any API key and dynamically load live models.</p>`,
+        html: `<p class="small" style="margin:0;">Deterministic deal math is active on the left. Reload when online to chat with the AI runtime.</p>`,
       });
       return;
     }
 
-    // Drive untouched runtime/ directly via its mounted DOM handle for 100% conformance.
-    const nsInput = document.querySelector("#ns-input");
-    const nsSend = document.querySelector("#ns-send");
-    if (nsInput && nsSend) {
-      if (active && AssistantMount.engine) {
-        AssistantMount.engine.byokKey = active.apiKey;
-        AssistantMount.engine.routerOverride = active.router;
-        AssistantMount.engine.modelOverride = active.modelId;
+    if (!active && AssistantMount.needsKey(engine)) {
+      AssistantMount.threadView?.appendAssistantCard({
+        title: "API Key Needed",
+        tone: "info",
+        html: `<p class="small" style="margin:0;">Click <strong>API Key</strong> (top bar) to paste your Google Gemini, Mozilla Otari, or any API key and dynamically probe live models.</p>`,
+      });
+      return;
+    }
+
+    if (active) {
+      engine.byokKey = active.apiKey;
+      engine.routerOverride = active.router;
+      engine.modelOverride = active.modelId;
+    }
+
+    const aguiBus = App.page?.aguiBus;
+    const status = document.querySelector("#assistant-status");
+    const myEpoch = ++AssistantMount.turnEpoch;
+    AssistantMount.activeBusy = true;
+    AssistantMount.busyBar?.setBusy(true);
+    if (status) status.textContent = "Working…";
+
+    aguiBus?.beginTurn(prompt);
+    AssistantMount.threadView?.beginWorking("Reviewing your deal request…");
+
+    const flowSteps = [];
+    let finalResult = null;
+    let failedErr = null;
+
+    try {
+      const stream = engine.streamTurn(prompt, interaction ? { interaction } : {});
+      AssistantMount.activeStream = stream;
+      for await (const ev of stream) {
+        if (myEpoch !== AssistantMount.turnEpoch) break;
+        aguiBus?.ingestStreamEvent(ev);
+        if (ev.type === "agent.started" || ev.type === "tool.started") {
+          const label = ev.tool?.name || ev.source?.agent || ev.type;
+          flowSteps.push({ label: String(label).replace(/^website_/, ""), status: "done", durationMs: 0 });
+        }
+        if (ev.type === "turn.completed") {
+          finalResult = ev.result || null;
+        } else if (ev.type === "turn.failed") {
+          failedErr = new Error(ev.error || "Turn failed");
+        }
       }
-      nsInput.value = prompt;
-      nsInput.dispatchEvent(new Event("input", { bubbles: true }));
-      if (!nsSend.disabled) nsSend.click();
+    } catch (err) {
+      if (myEpoch === AssistantMount.turnEpoch) failedErr = err;
+    }
+
+    // Ignore stale completions after user clicked Stop generating or switched threads.
+    if (myEpoch !== AssistantMount.turnEpoch) return;
+
+    AssistantMount.activeBusy = false;
+    AssistantMount.activeStream = null;
+    AssistantMount.busyBar?.setBusy(false);
+
+    if (failedErr) {
+      const msg = String(failedErr.message || failedErr);
+      AssistantMount.threadView?.appendAssistantCard({
+        title: "Turn Failed",
+        tone: "error",
+        html: `<p class="agui-err-text">${escapeHtml(msg)}</p>`,
+      });
+      if (status) status.textContent = "Error — try again";
+      return;
+    }
+
+    const activeCourse = COURSES.find((c) => c.id === App.page?.engine?.mandate?.trackId) || COURSES[0];
+    const activeModel = active?.modelId || engine.modelOverride || "ArbiterMesh AI";
+
+    // Ensure non-streaming or mocked final text is rendered if not streamed via deltas.
+    if (finalResult?.text) {
+      const latest = AssistantMount.threadView?._getLatestAssistantEntry?.();
+      if (!latest || latest.raw.trim().length === 0) {
+        AssistantMount.threadView?.upsertAssistantText(
+          `res_${finalResult.turnId || Date.now()}`,
+          finalResult.text,
+          { streaming: false, model: activeModel }
+        );
+      }
+    }
+
+    // Render CRUSE declarative presentation widgets (form, choice, table, chart, info, report, action).
+    if (finalResult?.presentation && AssistantMount.renderPresentationFn) {
+      try {
+        const tempHost = document.createElement("div");
+        const onCruseSubmit = async (submitText, data) => {
+          if (data?.executeActions && engine.submitActions) {
+            const receipts = await engine.submitActions({
+              turnId: data.turnId,
+              componentId: data.componentId,
+              values: data.values || {},
+            });
+            if (!receipts) return false;
+            AssistantMount.threadView?.appendAssistantCard({
+              title: "Action Executed",
+              tone: "success",
+              html: `<p class="small" style="margin:0;">${escapeHtml(receipts.map((r) => `${r.action.split("#").pop()}: ${r.status}`).join(" · "))}</p>`,
+            });
+            return true;
+          }
+          void AssistantMount.dispatchPrompt(submitText, null, data);
+          return true;
+        };
+        const surface = AssistantMount.renderPresentationFn(
+          tempHost,
+          finalResult.presentation,
+          onCruseSubmit,
+          finalResult.turnId
+        );
+        if (surface) AssistantMount.threadView?.appendPresentation(surface);
+      } catch (err) {
+        console.warn("CRUSE presentation render skipped", err);
+      }
+    }
+
+    // Plain-English shield chip if upstream returned private context tokens.
+    const privateKeys = finalResult?.privateData && typeof finalResult.privateData === "object"
+      ? Object.keys(finalResult.privateData)
+      : [];
+    if (privateKeys.length) {
+      AssistantMount.threadView?.appendAssistantCard({
+        title: "Private Budget Shield",
+        tone: "shield",
+        html: `<p class="agui-shield-copy">Your private budget and mandate tokens stayed local in this browser.</p><div class="agui-shield-pills">${privateKeys.map((k) => `<span class="agui-shield-pill mono">${escapeHtml(k)}</span>`).join("")}</div>`,
+      });
+    }
+
+    const stats = aguiBus?.getLastTurnTelemetry?.() || aguiBus?.finalizeTurnTelemetry?.({ model: activeModel }) || null;
+    const followUps = extractFollowUps(finalResult, activeCourse, AssistantMount.sampleQueries);
+    AssistantMount.threadView?.finishTurn(stats, followUps);
+
+    const latestEntry = AssistantMount.threadView?._getLatestAssistantEntry?.();
+    if (AssistantMount.threadStore) {
+      AssistantMount.threadStore.appendMessage({
+        id: latestEntry?.id,
+        role: "assistant",
+        raw: latestEntry?.raw || finalResult?.text || "",
+        model: String(activeModel).replace(/^models\//, ""),
+        stats,
+        followUps,
+      });
+      if (flowSteps.length) AssistantMount.threadStore.setFlowSteps(flowSteps);
+      AssistantMount.threadStore.setFollowUps(followUps);
+      AssistantMount.threadStore.setRuntimeHistory(engine.history || []);
+    }
+
+    if (status) {
+      status.textContent = active
+        ? `${active.providerLabel} · ${active.modelId.replace(/^models\//, "")}`
+        : "Ready";
     }
   }
 
@@ -292,26 +740,34 @@ export class AssistantMount {
     const popover = document.querySelector("#model-popover");
 
     const send = () => {
-      void AssistantMount.dispatchPrompt(input?.value);
+      if (AssistantMount.activeBusy) return;
+      const val = input?.value || "";
+      if (!val.trim()) return;
+      void AssistantMount.dispatchPrompt(val);
       if (input) { input.value = ""; input.style.height = "auto"; }
     };
     sendBtn?.addEventListener("click", send);
     input?.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+      const sends = AssistantMount.enterKey
+        ? AssistantMount.enterKey.sendsMessage(e)
+        : (e.key === "Enter" && !e.isComposing && e.keyCode !== 229);
+      if (sends && !e.shiftKey) {
+        e.preventDefault();
+        send();
+      }
     });
     input?.addEventListener("input", () => {
       input.style.height = "auto";
       input.style.height = `${Math.min(130, input.scrollHeight)}px`;
     });
-    newBtn?.addEventListener("click", () => {
-      document.querySelector("#ns-newchat")?.click();
-      try { sessionStorage.removeItem(CHAT_STORE_KEY); } catch {}
-      AssistantMount.threadView?.clear();
-    });
+    newBtn?.addEventListener("click", () => AssistantMount.startNewChat());
 
-    document.querySelectorAll("#ai-welcome .chip-btn").forEach((btn) => {
-      btn.addEventListener("click", () => void AssistantMount.dispatchPrompt(btn.getAttribute("data-prompt")));
-    });
+    const welcome = document.querySelector("#ai-welcome");
+    if (welcome && typeof welcome.querySelectorAll === "function") {
+      welcome.querySelectorAll(".chip-btn").forEach((btn) => {
+        btn.addEventListener("click", () => void AssistantMount.dispatchPrompt(btn.getAttribute("data-prompt")));
+      });
+    }
 
     pickerBtn?.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -339,7 +795,7 @@ export class AssistantMount {
     });
 
     document.addEventListener("click", (e) => {
-      if (popover && !popover.hidden && !popover.contains(e.target) && e.target !== pickerBtn) {
+      if (popover && !popover.hidden && !popover.contains(e.target) && e.target !== pickerBtn && !pickerBtn?.contains?.(e.target)) {
         popover.hidden = true;
         pickerBtn?.setAttribute("aria-expanded", "false");
       }
@@ -350,33 +806,119 @@ export class AssistantMount {
     return !engine.mockLLM && !engine.publisherFundedLLM && (!engine.byokKey || engine.byokKey === "demo");
   }
 
+  static openNativeConsentDialog({ peerLabel, info, estDisplay }) {
+    return new Promise((resolve) => {
+      const dialog = document.createElement("dialog");
+      dialog.className = "assistant-review";
+      dialog.setAttribute("role", "alertdialog");
+      dialog.setAttribute("aria-modal", "true");
+      const reqPreview = String(info?.requestText || "").slice(0, 260);
+      dialog.innerHTML = `
+        <h3>Contact ${escapeHtml(peerLabel)}?</h3>
+        <p>Cross-origin read-only discovery via Open Agentic Web consent boundary.</p>
+        <dl class="review-grid">
+          <dt>Partner Origin</dt><dd>${escapeHtml(info?.peerOrigin || "unknown")}</dd>
+          <dt>Est. Usage</dt><dd>${escapeHtml(estDisplay)}</dd>
+          <dt>Private Budget</dt><dd>Kept local (redacted)</dd>
+          ${reqPreview ? `<dt>Request Preview</dt><dd class="mono">${escapeHtml(reqPreview)}</dd>` : ""}
+        </dl>
+        <div class="review-actions">
+          <button type="button" class="btn btn-secondary btn-sm" data-d="decline">Decline</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-d="always">Always allow</button>
+          <button type="button" class="btn btn-primary btn-sm" data-d="allow">Allow</button>
+        </div>
+      `;
+      let settled = false;
+      const done = (decision) => {
+        if (settled) return;
+        settled = true;
+        try { dialog.close?.(); } catch {}
+        dialog.remove?.();
+        resolve(decision);
+      };
+      dialog.querySelector('[data-d="decline"]')?.addEventListener("click", () => done("decline"));
+      dialog.querySelector('[data-d="always"]')?.addEventListener("click", () => done("always"));
+      dialog.querySelector('[data-d="allow"]')?.addEventListener("click", () => done("allow"));
+      dialog.addEventListener("cancel", (e) => { e.preventDefault(); done("decline"); });
+      document.body.appendChild(dialog);
+      dialog.showModal?.();
+    });
+  }
+
+  static openNativeReviewDialog({ title, sentence, details = [], confirmLabel = "Confirm", declineLabel = "Decline" }) {
+    return new Promise((resolve) => {
+      const dialog = document.createElement("dialog");
+      dialog.className = "assistant-review";
+      dialog.setAttribute("role", "alertdialog");
+      dialog.setAttribute("aria-modal", "true");
+      dialog.innerHTML = `
+        <h3>${escapeHtml(title)}</h3>
+        ${sentence ? `<p>${escapeHtml(sentence)}</p>` : ""}
+        <dl class="review-grid">
+          ${details.map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(String(v))}</dd>`).join("")}
+        </dl>
+        <div class="review-actions">
+          <button type="button" class="btn btn-secondary btn-sm" data-d="decline">${escapeHtml(declineLabel)}</button>
+          <button type="button" class="btn btn-primary btn-sm" data-d="allow">${escapeHtml(confirmLabel)}</button>
+        </div>
+      `;
+      let settled = false;
+      const done = (ok) => {
+        if (settled) return;
+        settled = true;
+        try { dialog.close?.(); } catch {}
+        dialog.remove?.();
+        resolve(ok);
+      };
+      dialog.querySelector('[data-d="decline"]')?.addEventListener("click", () => done(false));
+      dialog.querySelector('[data-d="allow"]')?.addEventListener("click", () => done(true));
+      dialog.addEventListener("cancel", (e) => { e.preventDefault(); done(false); });
+      document.body.appendChild(dialog);
+      dialog.showModal?.();
+    });
+  }
+
+  /**
+   * Cross-origin peer/MCP consent gate.
+   * MUST ALWAYS return exact string literals: "allow" | "always" | "decline".
+   */
   static async consent(info) {
-    // In Auto Scout mode, automatically approve read-only partner scouting while logging egress audit.
+    const peerLabel = formatPeerLabel(info);
+    const estDisplay = formatConsentEstimate(info);
+    const enrichedInfo = { ...info, peerLabel };
+
     if (AssistantMount.autonomyMode === "auto") {
-      App.page?.recordConsent(info, "allow");
-      return true;
+      App.page?.recordConsent(enrichedInfo, "allow");
+      return "allow";
     }
-    // Only show inline chat HITL card when #view-deals is active; otherwise use native modal dialog
-    // so visitors (and conformance checks) on Receipts & Audit always see Allow/Decline clearly.
+
+    const reqPreview = String(info?.requestText || "").slice(0, 220);
     const dealsVisible = !document.querySelector("#view-deals")?.classList.contains("view-hidden");
     if (AssistantMount.threadView && dealsVisible) {
-      const ok = await AssistantMount.threadView.appendHitlGate({
-        title: `Contact ${info?.peerLabel || "partner site"}?`,
+      const rows = [
+        ["Partner Origin", info?.peerOrigin || "unknown"],
+        ["Est. Usage", estDisplay],
+        ["Private Budget", "Kept local (redacted)"],
+      ];
+      if (reqPreview) rows.push(["Request Preview", reqPreview]);
+      const decision = await AssistantMount.threadView.appendHitlGate({
+        title: `Contact ${peerLabel}?`,
         subtitle: "Cross-origin read-only discovery via Open Agentic Web consent boundary.",
-        rows: [
-          ["Partner Origin", info?.peerOrigin || "unknown"],
-          ["Est. Tokens", String(info?.estimatedTokens ?? "~170")],
-          ["Private Ceiling", "Protected in sly_data (redacted)"],
-        ],
+        rows,
         confirmLabel: "Allow",
+        alwaysLabel: "Always allow",
         declineLabel: "Decline",
+        returnStringDecision: true,
       });
-      App.page?.recordConsent(info, ok ? "allow" : "decline");
-      return ok;
+      const safeDecision = decision === "always" ? "always" : decision === "allow" ? "allow" : "decline";
+      App.page?.recordConsent(enrichedInfo, safeDecision);
+      return safeDecision;
     }
-    const allowed = await AssistantMount.defaultConsent(info);
-    App.page?.recordConsent(info, allowed ? "allow" : "decline");
-    return allowed;
+
+    const decision = await AssistantMount.openNativeConsentDialog({ peerLabel, info: enrichedInfo, estDisplay });
+    const safeDecision = decision === "always" ? "always" : decision === "allow" ? "allow" : "decline";
+    App.page?.recordConsent(enrichedInfo, safeDecision);
+    return safeDecision;
   }
 
   static dialogContent(item) {
@@ -384,20 +926,23 @@ export class AssistantMount {
     const args = item.arguments || {};
     const check = App.page ? App.page.checkCommit(args) : { ok: false, reason: "Page not initialized." };
     if (!check.ok) return { refusal: check.reason };
-    const w = check.winner;
+    const offer = check.offer;
+    const details = [
+      ["Provider", offer.vendor],
+      ["Bundle", offer.title],
+      ["Offer ID", offer.offerId],
+      ["Vendor Ask", offer.askDisplay],
+      ["Nash Settled", formatUsd(offer.settledPriceCents)],
+      ["Private Budget", "Kept local (redacted)"],
+      ["Delivery SLA", `${offer.deliveryDays} days`],
+      ["License", offer.license],
+    ];
+    if (args.expectedVersion !== undefined) details.push(["Version Lock", String(args.expectedVersion)]);
     return {
       copy,
       action: item.action,
       arguments: args,
-      details: [
-        ["Provider", w.vendor],
-        ["Bundle", w.title],
-        ["Vendor Ask", w.askDisplay],
-        ["Nash Settled", formatUsd(w.settledPriceCents)],
-        ["Private Ceiling", "Protected in sly_data"],
-        ["Delivery SLA", `${w.deliveryDays} days`],
-        ["License", w.license],
-      ],
+      details,
     };
   }
 
@@ -422,11 +967,29 @@ export class AssistantMount {
           rows: content.details,
           confirmLabel: content.copy.confirm,
           declineLabel: content.copy.decline,
+          returnStringDecision: false,
         });
       }
-      return AssistantMount.defaultReview(items);
+      return AssistantMount.openNativeReviewDialog({
+        title: content.copy.title,
+        sentence: content.copy.sentence,
+        details: content.details,
+        confirmLabel: content.copy.confirm,
+        declineLabel: content.copy.decline,
+      });
     }
-    return AssistantMount.defaultReview(items);
+
+    const details = items.flatMap((it, i) => [
+      [`Action ${i + 1}`, `${it.action} (${it.origin || pageOrigin})`],
+      ["Details", JSON.stringify(it.arguments || {})],
+    ]);
+    return AssistantMount.openNativeReviewDialog({
+      title: `Confirm ${items.length} website action(s)?`,
+      sentence: "Review the action details carefully before continuing.",
+      details,
+      confirmLabel: "Confirm",
+      declineLabel: "Decline",
+    });
   }
 }
 

@@ -1,20 +1,76 @@
 import {
-  CATALOG_COURSES,
   DeskEngine,
   SKILLFORGE_PROD_ORIGIN,
-  formatUsd,
   verifyProvenanceReceipt,
 } from "./desk-engine.js";
+import {
+  COURSES,
+  COURSE_GROUPS,
+  DIFFICULTY_LEVELS,
+  OPEN_LICENSES,
+  queryCourses,
+  formatUsd,
+} from "./vendor/catalog-kit/index.mjs";
 import { defineArbiterBadge } from "./vendor/arbiter-kit/arbiter-badge.mjs";
 import { scanOutboundPayload } from "./vendor/arbiter-kit/sly-guard.mjs";
-import { AgUiEventBus } from "./vendor/ag-ui-kit/ag-ui-adapter.mjs";
+import { AG_UI_EVENTS, AgUiEventBus } from "./vendor/ag-ui-kit/ag-ui-adapter.mjs";
 
 defineArbiterBadge();
 
+const RECEIPTS_STORE_KEY = "am-receipts-v1";
+const CONSENT_STORE_KEY = "am-consent-v1";
+
+const GROUP_ACCENT_CLASS = Object.freeze({
+  "Multi-Agent": "cat-accent-multi",
+  "Protocols & MCP": "cat-accent-mcp",
+  "AG-UI & Design": "cat-accent-agui",
+  "Trust & Security": "cat-accent-trust",
+  "Cloud & LLMOps": "cat-accent-cloud",
+  "Agentic Commerce": "cat-accent-commerce",
+});
+
+function escapeHtml(text) {
+  return String(text ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function formatLearners(n) {
+  const num = Number(n || 0);
+  if (num >= 1000) return `${(num / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+  return String(num);
+}
+
+function getSkillForgeOrigin() {
+  if (typeof location !== "undefined") {
+    const h = location.hostname;
+    if (h === "127.0.0.1" || h === "localhost") return "http://127.0.0.1:8081";
+  }
+  return SKILLFORGE_PROD_ORIGIN;
+}
+
+function readJsonStorage(key, fallback) {
+  try {
+    const raw = globalThis.localStorage?.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return parsed ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJsonStorage(key, value) {
+  try {
+    globalThis.localStorage?.setItem(key, JSON.stringify(value));
+  } catch {}
+}
+
 /**
- * Simplified 2-view controller for ArbiterMesh v4 ("Get the Best Course Deal with AI").
- * Default view combines 8 draggable course cards, a live compact Deal Bar, and the
- * streaming AG-UI Deal Copilot. Secondary view houses Receipts, Pareto Chart & Audits.
+ * Controller for ArbiterMesh v5 Viewport-Locked Deal Studio + Receipts & Audit.
+ * Keeps `App.page` and `App.factsIn(doc)` compatible with Node StubDocument tests.
  */
 export class App {
   static page = null;
@@ -28,11 +84,26 @@ export class App {
     this.tamperedPreview = null;
     this.mcpStatusText = "MCP Ready";
     this.activeGroup = "All";
+    this.activeDifficulty = "All";
+    this.activeSort = "featured";
     this.searchQuery = "";
+    this.currentPage = 1;
+    this.pageSize = 8;
     this.aguiFamily = "all";
     this.currentView = "deals";
     this.vaultModal = null;
     this.onAskCourse = null;
+    this.onJumpCopilot = null;
+
+    // Restore persisted provenance receipts & partner consent log across reloads.
+    const savedReceipts = readJsonStorage(RECEIPTS_STORE_KEY, []);
+    if (Array.isArray(savedReceipts) && savedReceipts.length) {
+      this.engine.receipts = savedReceipts.slice(0, 25);
+    }
+    const savedConsent = readJsonStorage(CONSENT_STORE_KEY, []);
+    if (Array.isArray(savedConsent) && savedConsent.length) {
+      this.engine.consentLog = savedConsent.slice(-50);
+    }
   }
 
   static factsIn(doc = document) {
@@ -73,6 +144,7 @@ export class App {
     const res = await this.engine.commitAgreement(args, slyData);
     this.tamperedPreview = null;
     if (res.ok) {
+      writeJsonStorage(RECEIPTS_STORE_KEY, this.engine.receipts.slice(0, 25));
       this.aguiBus.emitStateDelta({ version: this.engine.version, lastReceiptId: res.receipt.receiptId });
       this.notify(`Signed receipt ${res.receipt.receiptId}`);
     }
@@ -81,13 +153,13 @@ export class App {
   }
 
   selectCourse(courseId, askAi = false) {
-    const course = CATALOG_COURSES.find((c) => c.id === courseId);
+    const course = COURSES.find((c) => c.id === courseId);
     if (!course) return;
     this.engine.mandate.trackId = course.id;
     this.engine.mandate.skillforgeLiveQuote = null;
     this.engine.privateVault.buyerCeilingCents = Math.max(
       this.engine.privateVault.buyerCeilingCents,
-      course.ask * this.engine.mandate.seats
+      course.askCents * this.engine.mandate.seats
     );
     this.engine.version += 1;
     this.engine.recompute();
@@ -113,20 +185,26 @@ export class App {
   recordConsent(info, decision) {
     const secrets = [this.engine.privateVault.buyerCeilingCents, this.engine.privateVault.costCenterCode];
     const scan = scanOutboundPayload(info?.requestText || "", secrets);
+    const normalizedDecision = decision === "always" ? "always" : decision === "decline" ? "decline" : "allow";
     this.engine.consentLog.push({
       origin: info?.peerOrigin || "",
       label: info?.peerLabel || "",
-      decision: decision || "allow",
+      decision: normalizedDecision,
       timestamp: new Date().toISOString(),
     });
+    if (this.engine.consentLog.length > 50) {
+      this.engine.consentLog = this.engine.consentLog.slice(-50);
+    }
+    writeJsonStorage(CONSENT_STORE_KEY, this.engine.consentLog);
     this.egressAudits.unshift({
       time: new Date().toLocaleTimeString(),
       origin: info?.peerOrigin || "unknown",
       length: scan.length,
       allowed: scan.allowed,
-      decision: decision || "allow",
+      decision: normalizedDecision,
       violations: scan.violations,
     });
+    this.renderReceiptCard();
     this.renderObservability();
   }
 
@@ -140,11 +218,33 @@ export class App {
     });
   }
 
+  runSampleDealTrace() {
+    const active = COURSES.find((c) => c.id === this.engine.mandate.trackId) || COURSES[0];
+    this.aguiBus.beginTurn(`Sample deal evaluation for ${active.title}`);
+    this.aguiBus.emit(AG_UI_EVENTS.RUN_STARTED, { input: `Sample Nash evaluation · ${active.title}` });
+    this.aguiBus.emit(AG_UI_EVENTS.STEP_STARTED, { stepName: "deal_coordinator" });
+    this.aguiBus.emit(AG_UI_EVENTS.TOOL_CALL_START, {
+      toolCallId: `sample_tc_${Date.now()}`,
+      toolCallName: "website_evaluate_nash_arbiter",
+      metadata: { kind: "tool" },
+    });
+    const res = this.runArbiterReadOnly({});
+    const w = res.arbitration?.winner;
+    this.aguiBus.emit(AG_UI_EVENTS.TOOL_CALL_RESULT, {
+      toolCallId: `sample_tc_${Date.now()}`,
+      toolCallName: "website_evaluate_nash_arbiter",
+      status: "ok",
+      content: w ? `Best deal: ${w.vendor} at ${w.settledDisplay} (${w.savingsDisplay} saved)` : "No feasible offer under current ceiling",
+      metadata: { durationMs: 4 },
+    });
+    this.aguiBus.emit(AG_UI_EVENTS.STEP_FINISHED, { stepName: "deal_coordinator", metadata: { status: "ok", durationMs: 6 } });
+    this.aguiBus.emit(AG_UI_EVENTS.RUN_FINISHED, { metadata: { durationMs: 8 } });
+    this.renderObservability();
+    this.notify("Sample AG-UI deal trace recorded");
+  }
+
   async probeSkillForgeMcp() {
-    const baseOrigin =
-      typeof location !== "undefined" && location.hostname === "127.0.0.1"
-        ? "http://localhost:8081"
-        : SKILLFORGE_PROD_ORIGIN;
+    const baseOrigin = getSkillForgeOrigin();
     this.engine.mandate.skillforgeOrigin = baseOrigin;
     try {
       const initRes = await fetch(`${baseOrigin}/mcp`, {
@@ -205,10 +305,7 @@ export class App {
   }
 
   async runFullEvalSuite() {
-    const baseOrigin =
-      typeof location !== "undefined" && location.hostname === "127.0.0.1"
-        ? "http://localhost:8081"
-        : SKILLFORGE_PROD_ORIGIN;
+    const baseOrigin = getSkillForgeOrigin();
     const report = await this.engine.runSelfAudit({
       liveManifestProbe: async () => {
         try {
@@ -263,6 +360,7 @@ export class App {
 
   render() {
     if (typeof document === "undefined") return;
+    this.syncDynamicCatalogMeta();
     this.renderCourses();
     this.renderActiveDeal();
     this.renderComparisonMatrix();
@@ -271,19 +369,78 @@ export class App {
     this.renderObservability();
   }
 
+  syncDynamicCatalogMeta() {
+    const searchEl = document.querySelector("#course-search");
+    if (searchEl) searchEl.placeholder = `Search ${COURSES.length} courses…`;
+
+    const catBar = document.querySelector("#cat-pills");
+    if (catBar?.children) {
+      for (const btn of catBar.children) {
+        const g = btn.getAttribute("data-group");
+        if (g === "All") btn.textContent = `All (${COURSES.length})`;
+      }
+    }
+
+    const sfLink = document.querySelector("#skillforge-link");
+    if (sfLink) {
+      const origin = getSkillForgeOrigin();
+      sfLink.setAttribute("href", `${origin}/`);
+    }
+  }
+
   renderCourses() {
     const grid = document.querySelector("#course-grid");
     if (!grid) return;
-    const q = this.searchQuery.trim().toLowerCase();
-    const list = CATALOG_COURSES.filter((c) => {
-      if (this.activeGroup !== "All" && c.group !== this.activeGroup) return false;
-      if (q && !`${c.title} ${c.excerpt} ${c.license} ${c.group}`.toLowerCase().includes(q)) return false;
-      return true;
+
+    const result = queryCourses({
+      group: this.activeGroup === "All" ? "" : this.activeGroup,
+      difficulty: this.activeDifficulty === "All" ? "" : this.activeDifficulty,
+      query: this.searchQuery,
+      sort: this.activeSort,
+      page: this.currentPage,
+      pageSize: this.pageSize,
     });
+    this.currentPage = result.page;
+
     grid.innerHTML = "";
-    for (const c of list) {
+    if (!result.items.length) {
+      const empty = document.createElement("div");
+      empty.className = "course-empty-state";
+      const msg = document.createElement("span");
+      msg.textContent = "No courses match those filters. ";
+      const resetBtn = document.createElement("button");
+      resetBtn.type = "button";
+      resetBtn.className = "btn btn-secondary btn-sm";
+      resetBtn.textContent = "Reset filters";
+      resetBtn.addEventListener("click", () => {
+        this.activeGroup = "All";
+        this.activeDifficulty = "All";
+        this.activeSort = "featured";
+        this.searchQuery = "";
+        this.currentPage = 1;
+        const s = document.querySelector("#course-search");
+        if (s) s.value = "";
+        const d = document.querySelector("#course-difficulty");
+        if (d) d.value = "All";
+        const sr = document.querySelector("#course-sort");
+        if (sr) sr.value = "featured";
+        const catBar = document.querySelector("#cat-pills");
+        if (catBar?.children) {
+          for (const btn of catBar.children) btn.classList?.toggle("active", btn.getAttribute("data-group") === "All");
+        }
+        this.renderCourses();
+      });
+      empty.append(msg, resetBtn);
+      grid.appendChild(empty);
+      this.renderPagination(result);
+      return;
+    }
+
+    for (const c of result.items) {
+      const accentCls = GROUP_ACCENT_CLASS[c.group] || "badge-cyan";
+      const isSelected = this.engine.mandate.trackId === c.id;
       const card = document.createElement("article");
-      card.className = `course-card${this.engine.mandate.trackId === c.id ? " selected" : ""}`;
+      card.className = `course-card${isSelected ? " selected" : ""}`;
       card.draggable = true;
       card.setAttribute("data-course-id", c.id);
       card.addEventListener?.("dragstart", (e) => {
@@ -309,24 +466,31 @@ export class App {
       const body = document.createElement("div");
       body.className = "course-body";
       body.innerHTML = `
-        <div style="display:flex;gap:5px;flex-wrap:wrap;">
-          <span class="badge badge-cyan">${c.group}</span>
-          <span class="badge badge-navy">${c.license}</span>
+        <div class="course-chips">
+          <span class="badge ${accentCls}">${escapeHtml(c.group)}</span>
+          <span class="badge badge-neutral">${escapeHtml(c.difficulty)}</span>
         </div>
-        <h3 class="course-title">${c.title}</h3>
-        <p class="course-excerpt">${c.excerpt}</p>
+        <h3 class="course-title">${escapeHtml(c.title)}</h3>
+        <div class="course-rating-row">
+          <span class="course-star">★ ${Number(c.rating).toFixed(1)}</span>
+          <span>·</span>
+          <span>${formatLearners(c.learners)} learners</span>
+          <span>·</span>
+          <span>${escapeHtml(c.license)}</span>
+        </div>
+        <p class="course-excerpt">${escapeHtml(c.excerpt)}</p>
         <div class="course-meta">
-          <span class="course-price">${formatUsd(c.ask)}</span>
-          <span class="mono muted">${c.days}d · ${c.seatsAvailable} left</span>
+          <span class="course-price">${formatUsd(c.askCents)}</span>
+          <span class="mono muted">${c.deliveryDays}d SLA · ${c.seatsAvailable} left</span>
         </div>
       `;
 
       const row = document.createElement("div");
-      row.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px;";
+      row.className = "course-card-actions";
       const selBtn = document.createElement("button");
       selBtn.type = "button";
       selBtn.className = "btn btn-secondary btn-sm";
-      selBtn.textContent = this.engine.mandate.trackId === c.id ? "Selected" : "Select";
+      selBtn.textContent = isSelected ? "Selected" : "Select";
       selBtn.addEventListener("click", () => this.selectCourse(c.id, false));
 
       const aiBtn = document.createElement("button");
@@ -340,16 +504,63 @@ export class App {
       card.append(thumbWrap, body);
       grid.appendChild(card);
     }
+
+    this.renderPagination(result);
+  }
+
+  renderPagination(result) {
+    const nav = document.querySelector("#course-pagination");
+    if (!nav) return;
+    nav.innerHTML = "";
+    const total = result.total;
+    const totalPages = Math.max(1, result.totalPages);
+    const start = total ? (result.page - 1) * result.pageSize + 1 : 0;
+    const end = total ? Math.min(total, start + result.items.length - 1) : 0;
+
+    const summary = document.createElement("span");
+    summary.className = "page-summary";
+    summary.textContent = total
+      ? `Showing ${start}–${end} of ${total} courses`
+      : "0 courses";
+    nav.appendChild(summary);
+
+    if (totalPages <= 1) return;
+
+    const group = document.createElement("div");
+    group.className = "page-buttons";
+
+    const makeBtn = (label, targetPage, disabled, active = false) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `page-btn${active ? " active" : ""}`;
+      btn.textContent = label;
+      btn.disabled = disabled;
+      if (active) btn.setAttribute("aria-current", "page");
+      btn.addEventListener("click", () => {
+        if (targetPage === this.currentPage || targetPage < 1 || targetPage > totalPages) return;
+        this.currentPage = targetPage;
+        this.renderCourses();
+        document.querySelector("#course-grid")?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+      });
+      return btn;
+    };
+
+    group.appendChild(makeBtn("← Prev", result.page - 1, result.page <= 1));
+    for (let p = 1; p <= totalPages; p += 1) {
+      group.appendChild(makeBtn(String(p), p, false, p === result.page));
+    }
+    group.appendChild(makeBtn("Next →", result.page + 1, result.page >= totalPages));
+    nav.appendChild(group);
   }
 
   renderActiveDeal() {
     const arb = this.engine.lastArbitration;
     const w = arb?.winner;
-    const course = CATALOG_COURSES.find((c) => c.id === this.engine.mandate.trackId) || CATALOG_COURSES[0];
+    const course = COURSES.find((c) => c.id === this.engine.mandate.trackId) || COURSES[0];
     const setText = (sel, val) => { const el = document.querySelector(sel); if (el) el.textContent = val; };
 
     setText("#deal-course-title", course.title);
-    setText("#deal-course-meta", `${this.engine.mandate.seats} seat(s) · ${course.days}d SLA · ${course.license}${this.engine.mandate.includeSandboxAddon ? " · +30d Sandbox" : ""}`);
+    setText("#deal-course-meta", `${this.engine.mandate.seats} seat(s) · ${course.deliveryDays}d SLA · ${course.license} · ${course.difficulty}${this.engine.mandate.includeSandboxAddon ? " · +30d Sandbox" : ""}`);
     setText("#mcp-status-badge", this.mcpStatusText);
     setText("#hero-sealed", formatUsd(this.engine.privateVault.buyerCeilingCents));
 
@@ -364,7 +575,7 @@ export class App {
       setText("#hero-best-price", "No deal");
       setText("#hero-best-save", "—");
       setText("#dv-ask", "—");
-      setText("#dv-settled", "Raise ceiling");
+      setText("#dv-settled", "Raise budget");
       setText("#dv-savings", "—");
       setText("#dv-vendor", "No feasible match");
     }
@@ -391,13 +602,13 @@ export class App {
       const tr = document.createElement("tr");
       if (isWin) tr.className = "row-winner";
       tr.innerHTML = `
-        <td><strong>${o.vendor}</strong><div class="small muted">${o.title}</div></td>
-        <td class="mono">${o.askDisplay}</td>
-        <td class="mono"><strong>${o.settledDisplay}</strong></td>
-        <td class="mono">${o.feasible ? o.savingsDisplay : "—"}</td>
+        <td><strong>${escapeHtml(o.vendor)}</strong><div class="small muted">${escapeHtml(o.title)}</div></td>
+        <td class="mono">${escapeHtml(o.askDisplay)}</td>
+        <td class="mono"><strong>${escapeHtml(o.settledDisplay)}</strong></td>
+        <td class="mono">${o.feasible ? escapeHtml(o.savingsDisplay) : "—"}</td>
         <td class="mono">${o.deliveryDays}d</td>
-        <td><span class="badge badge-navy">${o.license}</span></td>
-        <td><span class="badge ${isWin ? "badge-emerald" : o.paretoOptimal ? "badge-cyan" : o.feasible ? "badge-amber" : "badge-rose"}">${isWin ? "Winner" : o.paretoOptimal ? "Pareto" : o.feasible ? "Dominated" : "Rejected"}</span></td>
+        <td><span class="badge badge-navy">${escapeHtml(o.license)}</span></td>
+        <td><span class="badge ${isWin ? "badge-emerald" : o.paretoOptimal ? "badge-cyan" : o.feasible ? "badge-amber" : "badge-rose"}">${isWin ? "Best Deal" : o.paretoOptimal ? "Pareto" : o.feasible ? "Feasible" : "Excluded"}</span></td>
       `;
       tbody.appendChild(tr);
     }
@@ -412,41 +623,129 @@ export class App {
     const muted = dark ? "#8598C2" : "#526282";
     const text = dark ? "#F1F5FF" : "#000048";
     const ceilColor = dark ? "#26EFE9" : "#1C5AA6";
-    const w = 680, h = 245, pad = { top: 26, right: 44, bottom: 44, left: 74 };
+    const winColor = dark ? "#34D399" : "#047857";
+    const feasColor = dark ? "#26EFE9" : "#0E7490";
+    const exclColor = dark ? "#FB7185" : "#BE123C";
+
+    const w = 700, h = 280;
+    const pad = { top: 30, right: 34, bottom: 54, left: 78 };
+    const innerW = w - pad.left - pad.right;
+    const innerH = h - pad.top - pad.bottom;
+
     const prices = arb.evaluated.map((o) => o.settledPriceCents ?? o.askCents);
     const ceiling = this.engine.privateVault.buyerCeilingCents;
-    const maxPrice = Math.ceil((Math.max(ceiling, ...prices, 100000) * 1.08) / 50000) * 50000;
-    const minPrice = Math.max(0, Math.floor((Math.min(...prices, ceiling) * 0.85) / 50000) * 50000);
+    const maxPrice = Math.ceil((Math.max(ceiling, ...prices, 100000) * 1.1) / 50000) * 50000;
+    const minPrice = Math.max(0, Math.floor((Math.min(...prices, ceiling) * 0.84) / 50000) * 50000);
     const maxDays = Math.max(this.engine.mandate.maxDeliveryDays + 2, ...arb.evaluated.map((o) => o.deliveryDays), 10);
-    const xOf = (d) => pad.left + (d / maxDays) * (w - pad.left - pad.right);
-    const yOf = (c) => h - pad.bottom - ((c - minPrice) / Math.max(1, maxPrice - minPrice)) * (h - pad.top - pad.bottom);
-    const ceilY = yOf(ceiling);
-    const dots = arb.evaluated.map((o) => {
-      const p = o.settledPriceCents ?? o.askCents;
-      const cx = xOf(o.deliveryDays), cy = yOf(p);
-      const isWin = arb.winner?.offerId === o.offerId;
-      const col = isWin ? "#047857" : o.paretoOptimal ? "#248D95" : "#BE123C";
-      const end = cx > w - pad.right - 140;
-      return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isWin ? 7 : 5}" fill="${col}" /><text x="${(end ? cx - 10 : cx + 10).toFixed(1)}" y="${(Math.abs(cy - ceilY) < 18 ? cy + 16 : cy + 4).toFixed(1)}" text-anchor="${end ? "end" : "start"}" font-size="11" fill="${text}" font-family="Inter, sans-serif">${o.vendor.split(" ")[0]} · ${formatUsd(p)}</text>`;
+    const niceMaxDays = Math.ceil(maxDays / 2) * 2;
+
+    const xOf = (d) => pad.left + (d / Math.max(1, niceMaxDays)) * innerW;
+    const yOf = (c) => pad.top + innerH - ((c - minPrice) / Math.max(1, maxPrice - minPrice)) * innerH;
+    const ceilY = Math.max(pad.top, Math.min(pad.top + innerH, yOf(ceiling)));
+
+    // Y-axis ticks & horizontal gridlines
+    const yTicks = [0, 0.25, 0.5, 0.75, 1].map((r) => {
+      const y = pad.top + r * innerH;
+      const val = maxPrice - r * (maxPrice - minPrice);
+      const lbl = formatUsd(val).replace(/\.00$/, "");
+      return `
+        <line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${w - pad.right}" y2="${y.toFixed(1)}" stroke="${axis}" stroke-opacity="0.32" stroke-dasharray="2 4" />
+        <text x="${pad.left - 10}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="10.5" fill="${muted}" font-family="JetBrains Mono, monospace">${lbl}</text>
+      `;
     }).join("");
-    const grid = [0, 0.5, 1].map((r) => {
-      const y = pad.top + r * (h - pad.top - pad.bottom);
-      return `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${w - pad.right}" y2="${y.toFixed(1)}" stroke="${axis}" stroke-opacity="0.35" stroke-dasharray="2 4"/><text x="${pad.left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="${muted}" font-family="JetBrains Mono, monospace">${formatUsd(maxPrice - r * (maxPrice - minPrice)).replace(".00", "")}</text>`;
+
+    // X-axis ticks & vertical gridlines
+    const xStep = Math.max(1, Math.round(niceMaxDays / 5));
+    const xTickDays = [];
+    for (let d = 0; d <= niceMaxDays; d += xStep) xTickDays.push(d);
+    if (xTickDays[xTickDays.length - 1] !== niceMaxDays) xTickDays.push(niceMaxDays);
+
+    const xTicks = xTickDays.map((d) => {
+      const x = xOf(d);
+      return `
+        <line x1="${x.toFixed(1)}" y1="${pad.top}" x2="${x.toFixed(1)}" y2="${pad.top + innerH}" stroke="${axis}" stroke-opacity="0.2" />
+        <line x1="${x.toFixed(1)}" y1="${pad.top + innerH}" x2="${x.toFixed(1)}" y2="${pad.top + innerH + 5}" stroke="${axis}" />
+        <text x="${x.toFixed(1)}" y="${(pad.top + innerH + 18).toFixed(1)}" text-anchor="middle" font-size="10.5" fill="${muted}" font-family="JetBrains Mono, monospace">${d}d</text>
+      `;
     }).join("");
-    svg.innerHTML = `${grid}<line x1="${pad.left}" y1="${ceilY.toFixed(1)}" x2="${w - pad.right}" y2="${ceilY.toFixed(1)}" stroke="${ceilColor}" stroke-dasharray="6 4" stroke-width="1.5"/><text x="${pad.left + 8}" y="${Math.max(15, ceilY - 6).toFixed(1)}" font-size="10" fill="${ceilColor}" font-family="Inter, sans-serif">Sealed Ceiling (${formatUsd(ceiling)})</text>${dots}`;
+
+    // Plot dots with smart vertical label de-confliction & native <title> tooltips
+    const placedLabels = [];
+    const dots = arb.evaluated
+      .slice()
+      .sort((a, b) => a.deliveryDays - b.deliveryDays)
+      .map((o) => {
+        const p = o.settledPriceCents ?? o.askCents;
+        const cx = xOf(o.deliveryDays);
+        const cy = Math.max(pad.top + 6, Math.min(pad.top + innerH - 6, yOf(p)));
+        const isWin = arb.winner?.offerId === o.offerId;
+        const verdict = isWin ? "Best Deal" : o.paretoOptimal ? "Pareto" : o.feasible ? "Feasible" : "Over Ceiling / Excluded";
+        const col = isWin ? winColor : o.feasible ? feasColor : exclColor;
+        const alignEnd = cx > w - pad.right - 148;
+        let ly = Math.abs(cy - ceilY) < 15 ? cy + 16 : cy + 4;
+        for (const prev of placedLabels) {
+          if (Math.abs(prev.x - cx) < 120 && Math.abs(prev.y - ly) < 15) {
+            ly = prev.y + (ly >= prev.y ? 16 : -16);
+          }
+        }
+        ly = Math.max(pad.top + 12, Math.min(pad.top + innerH - 8, ly));
+        placedLabels.push({ x: cx, y: ly });
+
+        const tip = `${o.vendor} — ${o.title}\nAsk: ${o.askDisplay} | Settled: ${o.settledDisplay}\nSLA: ${o.deliveryDays} days | License: ${o.license}\nVerdict: ${verdict}${o.rejectionReason ? ` (${o.rejectionReason})` : ""}`;
+        const shortName = `${o.vendor.split(" ")[0]} · ${formatUsd(p).replace(/\.00$/, "")}`;
+        return `
+          <g class="pareto-point" style="cursor:pointer;">
+            <title>${escapeHtml(tip)}</title>
+            ${isWin ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="11" fill="${winColor}" fill-opacity="0.18" />` : ""}
+            <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isWin ? 7 : 5.5}" fill="${col}" stroke="${dark ? "#0B1130" : "#FFFFFF"}" stroke-width="1.5" />
+            <text x="${(alignEnd ? cx - 10 : cx + 10).toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${alignEnd ? "end" : "start"}" font-size="11" font-weight="${isWin ? "700" : "500"}" fill="${text}" font-family="Inter, sans-serif">${escapeHtml(shortName)}</text>
+          </g>
+        `;
+      })
+      .join("");
+
+    const ceilLabelY = ceilY < pad.top + 22 ? ceilY + 14 : ceilY - 6;
+
+    svg.innerHTML = `
+      ${yTicks}
+      ${xTicks}
+      <line x1="${pad.left}" y1="${pad.top}" x2="${pad.left}" y2="${pad.top + innerH}" stroke="${axis}" stroke-width="1.2" />
+      <line x1="${pad.left}" y1="${pad.top + innerH}" x2="${w - pad.right}" y2="${pad.top + innerH}" stroke="${axis}" stroke-width="1.2" />
+      <line x1="${pad.left}" y1="${ceilY.toFixed(1)}" x2="${w - pad.right}" y2="${ceilY.toFixed(1)}" stroke="${ceilColor}" stroke-dasharray="6 4" stroke-width="1.6" />
+      <text x="${pad.left + 8}" y="${ceilLabelY.toFixed(1)}" font-size="10.5" font-weight="600" fill="${ceilColor}" font-family="Inter, sans-serif">Sealed Ceiling (${escapeHtml(formatUsd(ceiling))})</text>
+      <text x="${(pad.left + innerW / 2).toFixed(1)}" y="${h - 14}" text-anchor="middle" font-size="11.5" font-weight="600" fill="${text}" font-family="Inter, sans-serif">Delivery SLA (Days)</text>
+      <text transform="translate(18, ${(pad.top + innerH / 2).toFixed(1)}) rotate(-90)" text-anchor="middle" font-size="11" font-weight="600" fill="${muted}" font-family="Inter, sans-serif">Price (USD)</text>
+      ${dots}
+    `;
   }
 
   renderReceiptCard() {
     const card = document.querySelector("#receipt-body");
     const badge = document.querySelector("#receipt-badge");
     const latest = this.tamperedPreview || this.engine.receipts[0];
-    if (!card) return;
-    if (badge) badge.receipt = latest || null;
-    if (!latest) {
-      card.innerHTML = `<p class="small muted">No receipt committed yet. Pick a course and click <strong>Commit &amp; Sign Receipt</strong>.</p>`;
-      return;
+    if (card) {
+      if (badge) badge.receipt = latest || null;
+      if (!latest) {
+        card.innerHTML = `<p class="small muted">No receipt committed yet. Pick a course and click <strong>Commit &amp; Sign Receipt</strong>.</p>`;
+      } else {
+        card.innerHTML = `<div class="receipt-kv"><div><span>Receipt ID</span><strong class="mono">${escapeHtml(latest.receiptId)}</strong></div><div><span>Settlement</span><strong>${escapeHtml(latest.settlement.vendor)} · <span class="mono">${escapeHtml(latest.settlement.settledDisplay)}</span></strong></div><div><span>License</span><strong>${escapeHtml(latest.sources?.[0]?.license || "N/A")}</strong></div><div><span>SHA-256 Digest</span><strong class="mono">${escapeHtml(latest.payloadDigest.slice(0, 28))}…</strong></div></div>`;
+      }
     }
-    card.innerHTML = `<div class="receipt-kv"><div><span>Receipt ID</span><strong class="mono">${latest.receiptId}</strong></div><div><span>Settlement</span><strong>${latest.settlement.vendor} · <span class="mono">${latest.settlement.settledDisplay}</span></strong></div><div><span>License</span><strong>${latest.sources?.[0]?.license || "N/A"}</strong></div><div><span>SHA-256 Digest</span><strong class="mono">${latest.payloadDigest.slice(0, 28)}…</strong></div></div>`;
+
+    const consentEl = document.querySelector("#consent-log-body");
+    if (consentEl) {
+      const log = this.engine.consentLog || [];
+      if (!log.length) {
+        consentEl.innerHTML = "";
+      } else {
+        consentEl.innerHTML =
+          `<div class="small muted" style="font-weight:700;text-transform:uppercase;letter-spacing:0.04em;margin-top:4px;">Persisted Partner Consent Log (${log.length})</div>` +
+          log.slice(-6).reverse().map((c) => {
+            const cls = c.decision === "decline" ? "badge-rose" : c.decision === "always" ? "badge-cyan" : "badge-emerald";
+            return `<div class="consent-log-row"><span class="badge ${cls}">${escapeHtml(c.decision)}</span><span><strong>${escapeHtml(c.label || c.origin)}</strong> <span class="mono muted small">${escapeHtml(c.origin)}</span></span><span class="mono muted small">${c.timestamp ? escapeHtml(new Date(c.timestamp).toLocaleTimeString()) : ""}</span></div>`;
+          }).join("");
+      }
+    }
   }
 
   renderObservability() {
@@ -462,9 +761,37 @@ export class App {
     }
     if (spansEl) {
       const list = this.aguiBus.events.filter((e) => this.aguiFamily === "all" || e.family === this.aguiFamily);
-      spansEl.innerHTML = list.length
-        ? list.slice(-30).reverse().map((ev) => `<div class="trace-item"><span class="badge badge-cyan">${ev.type}</span><span class="mono">${ev.toolCallName || ev.stepName || ev.messageId || ev.family}</span><span class="mono muted">${new Date(ev.timestamp).toLocaleTimeString()}</span></div>`).join("")
-        : `<p class="small muted">Run an AI deal negotiation to stream typed AG-UI v1.0 events here.</p>`;
+      if (list.length) {
+        spansEl.innerHTML = list.slice(-30).reverse().map((ev) => `<div class="trace-item"><span class="badge badge-cyan">${escapeHtml(ev.type)}</span><span class="mono">${escapeHtml(ev.toolCallName || ev.stepName || ev.messageId || ev.family)}</span><span class="mono muted">${new Date(ev.timestamp).toLocaleTimeString()}</span></div>`).join("");
+      } else {
+        spansEl.innerHTML = "";
+        const box = document.createElement("div");
+        box.className = "trace-empty";
+        const note = document.createElement("p");
+        note.className = "small muted";
+        note.style.margin = "0";
+        note.textContent = "No AG-UI events recorded yet. Run an AI deal negotiation or trigger a quick deterministic sample trace.";
+        const actions = document.createElement("div");
+        actions.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;";
+        const sampleBtn = document.createElement("button");
+        sampleBtn.type = "button";
+        sampleBtn.id = "btn-sample-trace";
+        sampleBtn.className = "btn btn-primary btn-sm";
+        sampleBtn.textContent = "Run Sample Deal Trace";
+        sampleBtn.addEventListener("click", () => this.runSampleDealTrace());
+        const jumpBtn = document.createElement("button");
+        jumpBtn.type = "button";
+        jumpBtn.id = "btn-jump-copilot";
+        jumpBtn.className = "btn btn-secondary btn-sm";
+        jumpBtn.textContent = "Jump to Deal Copilot";
+        jumpBtn.addEventListener("click", () => {
+          this.setView("deals");
+          this.onJumpCopilot?.();
+        });
+        actions.append(sampleBtn, jumpBtn);
+        box.append(note, actions);
+        spansEl.appendChild(box);
+      }
     }
   }
 
@@ -472,7 +799,26 @@ export class App {
     const el = document.querySelector("#eval-results");
     if (!el || !report) return;
     el.innerHTML = `<div class="small" style="font-weight:700;margin-bottom:4px;">Result: ${report.passed}/${report.total} Passed</div>` +
-      report.checks.map((c) => `<div class="eval-item"><span class="badge ${c.pass ? "badge-emerald" : "badge-rose"}">${c.pass ? "PASS" : "FAIL"}</span><div><strong style="font-size:13px;">${c.label}</strong><div class="muted small">${c.detail}</div></div></div>`).join("");
+      report.checks.map((c) => `<div class="eval-item"><span class="badge ${c.pass ? "badge-emerald" : "badge-rose"}">${c.pass ? "PASS" : "FAIL"}</span><div><strong style="font-size:13px;">${escapeHtml(c.label)}</strong><div class="muted small">${escapeHtml(c.detail)}</div></div></div>`).join("");
+  }
+
+  applyDeepLinkTrack() {
+    if (typeof location === "undefined") return;
+    try {
+      const trackId = new URLSearchParams(location.search).get("track");
+      if (!trackId) return;
+      const idx = COURSES.findIndex((c) => c.id === trackId);
+      if (idx === -1) return;
+      const course = COURSES[idx];
+      this.engine.mandate.trackId = course.id;
+      this.engine.privateVault.buyerCeilingCents = Math.max(
+        this.engine.privateVault.buyerCeilingCents,
+        course.askCents * this.engine.mandate.seats
+      );
+      this.currentPage = Math.floor(idx / this.pageSize) + 1;
+      this.engine.version += 1;
+      this.engine.recompute();
+    } catch {}
   }
 
   bindDom() {
@@ -480,7 +826,19 @@ export class App {
     let initialTheme = "light";
     try { const s = localStorage.getItem("am-theme"); if (s === "dark" || s === "light") initialTheme = s; } catch {}
     this.applyTheme(initialTheme, false);
+    this.applyDeepLinkTrack();
     this.setView("deals");
+
+    // Ensure difficulty dropdown mirrors catalog-kit DIFFICULTY_LEVELS dynamically if empty.
+    const diffSelect = document.querySelector("#course-difficulty");
+    if (diffSelect && Array.isArray(diffSelect.options) && !diffSelect.options.length) {
+      for (const lvl of ["All", ...DIFFICULTY_LEVELS]) {
+        const opt = document.createElement("option");
+        opt.value = lvl;
+        opt.textContent = lvl === "All" ? "All Levels" : lvl;
+        diffSelect.appendChild(opt);
+      }
+    }
 
     document.querySelector("#tab-deals")?.addEventListener("click", () => this.setView("deals"));
     document.querySelector("#tab-audit")?.addEventListener("click", () => this.setView("audit"));
@@ -494,6 +852,7 @@ export class App {
       for (const btn of catBar.children) {
         btn.addEventListener("click", () => {
           this.activeGroup = btn.getAttribute("data-group") || "All";
+          this.currentPage = 1;
           for (const o of catBar.children) o.classList?.toggle("active", o === btn);
           this.renderCourses();
         });
@@ -501,6 +860,17 @@ export class App {
     }
     document.querySelector("#course-search")?.addEventListener("input", (e) => {
       this.searchQuery = e.target.value || "";
+      this.currentPage = 1;
+      this.renderCourses();
+    });
+    document.querySelector("#course-difficulty")?.addEventListener("change", (e) => {
+      this.activeDifficulty = e.target.value || "All";
+      this.currentPage = 1;
+      this.renderCourses();
+    });
+    document.querySelector("#course-sort")?.addEventListener("change", (e) => {
+      this.activeSort = e.target.value || "featured";
+      this.currentPage = 1;
       this.renderCourses();
     });
 
@@ -574,6 +944,8 @@ export class App {
     });
   }
 }
+
+export { COURSES, COURSE_GROUPS, DIFFICULTY_LEVELS, OPEN_LICENSES };
 
 export function initPage() {
   const page = new App();

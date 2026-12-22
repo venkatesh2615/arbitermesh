@@ -7,7 +7,13 @@ import {
   detectProviderFromKey,
   normalizeDiscoveredModels,
   fetchProviderModels,
+  probeModelsHealth,
+  setProviderApiKey,
+  getActiveSelection,
+  importOAuthProfile,
   selectBestAutoRoute,
+  createThreadStore,
+  estimateTokens,
   renderStreamingMarkdown,
   stabilizeStreamingMarkdown,
   splitReasoningContent,
@@ -113,4 +119,187 @@ test("provider-vault detects Google Gemini AIza/AQ. keys, fetches dynamically, a
   const deep = selectBestAutoRoute(vault, "negotiate and reason proof");
   assert.equal(fast.providerId, "gemini");
   assert.equal(deep.providerId, "claude");
+});
+
+test("probeModelsHealth classifies 200/429/404/400/timeout, sorts fastest-first, respects batchSize, and redacts keys", async () => {
+  let inflight = 0;
+  let maxInflight = 0;
+  const secretKey = "AQ.SECRET_DO_NOT_LEAK_999";
+  const models = [
+    { id: "models/slow-live", label: "Slow" },
+    { id: "models/fast-live", label: "Fast" },
+    { id: "models/quota-429", label: "Quota" },
+    { id: "models/retired-404", label: "Retired" },
+    { id: "models/bad-400", label: "Bad" },
+    { id: "models/empty-200", label: "Empty" },
+    { id: "models/hang-timeout", label: "Hang" },
+  ];
+
+  const health = await probeModelsHealth({
+    providerId: "gemini",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+    apiKey: secretKey,
+    models,
+    batchSize: 3,
+    timeoutMs: 80,
+    fetchImpl: async (_url, init) => {
+      inflight += 1;
+      maxInflight = Math.max(maxInflight, inflight);
+      try {
+        const body = JSON.parse(init.body);
+        const m = body.model;
+        if (m === "models/slow-live") {
+          await new Promise((r) => setTimeout(r, 35));
+          return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), { status: 200 });
+        }
+        if (m === "models/fast-live") {
+          await new Promise((r) => setTimeout(r, 5));
+          return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), { status: 200 });
+        }
+        if (m === "models/quota-429") return new Response("rate limit", { status: 429 });
+        if (m === "models/retired-404") return new Response("not found", { status: 404 });
+        if (m === "models/bad-400") return new Response(`bad key ${secretKey}`, { status: 400 });
+        if (m === "models/empty-200") return new Response(JSON.stringify({ foo: "bar" }), { status: 200 });
+        return new Promise((_res, rej) => {
+          init.signal?.addEventListener("abort", () => rej(new DOMException("aborted", "AbortError")));
+        });
+      } finally {
+        inflight -= 1;
+      }
+    },
+  });
+
+  assert.ok(maxInflight <= 3, `Expected concurrency <= 3, saw ${maxInflight}`);
+  assert.deepEqual(health.live.map((m) => m.id), ["models/fast-live", "models/slow-live"]);
+  assert.deepEqual(health.quota.map((m) => m.id), ["models/quota-429"]);
+  assert.deepEqual(health.retired.map((m) => m.id), ["models/retired-404"]);
+  assert.equal(health.unsupported.length, 3);
+  assert.equal(JSON.stringify(health).includes(secretKey), false);
+});
+
+test("setProviderApiKey, getActiveSelection, and importOAuthProfile avoid 404/429 traps", () => {
+  const vault = { mode: "manual", entries: {} };
+  setProviderApiKey(vault, "gemini", "AQ.FakeTestKey");
+  assert.ok(vault.entries.gemini.selectedModel, "Default model should populate immediately on paste");
+
+  // Simulate probe marking the selected model retired while another model is live.
+  vault.entries.gemini.selectedModel = "models/gemini-2.5-flash";
+  vault.entries.gemini.models = [
+    { id: "models/gemini-2.5-flash", label: "2.5 Flash" },
+    { id: "models/gemini-3.5-flash-lite", label: "3.5 Flash Lite" },
+  ];
+  vault.entries.gemini.healthMap = {
+    "models/gemini-2.5-flash": { status: "retired", httpStatus: 404, latencyMs: null },
+    "models/gemini-3.5-flash-lite": { status: "live", httpStatus: 200, latencyMs: 112 },
+  };
+  vault.entries.gemini.liveModels = [{ id: "models/gemini-3.5-flash-lite", label: "3.5 Flash Lite", latencyMs: 112 }];
+  vault.activeProviderId = "gemini";
+  const sel = getActiveSelection(vault);
+  assert.equal(sel.modelId, "models/gemini-3.5-flash-lite");
+
+  const imported = importOAuthProfile({
+    providerId: "otari",
+    apiKey: "otk_v1_eu_sample",
+    setActive: true,
+    vault,
+  });
+  assert.equal(imported.active.router, "https://eu.api.otari.ai/api/v1");
+});
+
+test("normalizeDiscoveredModels filters non-chat families while keeping /models gemini-2.5-flash pass-through", () => {
+  const raw = {
+    data: [
+      { id: "models/gemini-2.5-flash" },
+      { id: "models/gemini-3.5-flash-lite" },
+      { id: "models/gemini-live-audio" },
+      { id: "models/genie-4" },
+      { id: "models/antigravity-preview-1" },
+      { id: "models/veo-3" },
+      { id: "models/imagen-4" },
+      { id: "models/lyria-realtime" },
+      { id: "models/gemini-robotics-er" },
+      { id: "models/gemini-computer-use" },
+    ],
+  };
+  const out = normalizeDiscoveredModels("gemini", raw).map((m) => m.id);
+  assert.deepEqual(out, ["models/gemini-3.5-flash-lite", "models/gemini-2.5-flash"]);
+});
+
+test("thread-store CRUD, auto-title, history bound, and session usage stats work cleanly", () => {
+  const mem = new Map();
+  const storage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k),
+  };
+  const store = createThreadStore({ storageKey: "unit-threads", maxThreads: 3, storage });
+  const t1 = store.getActive();
+  store.appendMessage({ role: "user", text: "Compare Neuro SAN & MCP courses for 5 engineers" });
+  assert.ok(store.getActive().title.startsWith("Compare Neuro SAN"));
+  store.appendMessage({
+    id: "a1",
+    role: "assistant",
+    raw: "Here is the comparison.",
+    stats: { ttftMs: 1100, totalMs: 2200, tokPerSec: 45, inputTokens: 200, outputTokens: 100, cacheRead: 50, cacheWrite: 0, totalTokens: 300, estimated: false },
+  });
+  store.setMessageFeedback("a1", "up");
+  assert.equal(store.getActive().messages.find((m) => m.id === "a1").feedback, "up");
+
+  const session = store.computeSessionStats();
+  assert.equal(session.replies, 1);
+  assert.equal(session.sentTokens, 200);
+  assert.equal(session.writtenTokens, 100);
+  assert.equal(session.cachedTokens, 50);
+  assert.equal(session.cacheHitPct, 25);
+  assert.equal(session.estimatedAny, false);
+
+  store.setRuntimeHistory(Array.from({ length: 30 }, (_, i) => ({ role: "user", content: `m${i}` })));
+  assert.equal(store.getActive().runtimeHistory.length, 24);
+
+  store.createThread("Second");
+  store.createThread("Third");
+  store.createThread("Fourth");
+  assert.equal(store.list().length, 3);
+  assert.equal(store.switchThread(t1.id), null);
+  assert.ok(estimateTokens("12345678") === 2);
+});
+
+test("AgUiEventBus ingests all 13 stream events with dual-source dedupe and telemetry fallback", () => {
+  const bus = new AgUiEventBus({ frontAgent: "deal_coordinator", streamDedupe: true });
+  const trace = new EventTarget();
+  bus.attachTraceBus(trace);
+  bus.beginTurn("Evaluate my bundle");
+
+  // TraceBus fires primary run/tool/model events
+  trace.dispatchEvent(new CustomEvent("event", { detail: { id: "r1", kind: "run", phase: "start" } }));
+  trace.dispatchEvent(new CustomEvent("event", { detail: { id: "t1", kind: "tool", phase: "start", tool: "website_evaluate_nash_arbiter" } }));
+  trace.dispatchEvent(new CustomEvent("event", { detail: { id: "t1", kind: "tool", phase: "end", tool: "website_evaluate_nash_arbiter", durationMs: 25 } }));
+
+  // Stream emits all lifecycle/progress/steering events without duplicating primary tool cards
+  const seqEvents = [
+    { type: "turn.started", seq: 1 },
+    { type: "agent.started", seq: 2, source: { agent: "catalog_scout" } },
+    { type: "tool.started", seq: 3, tool: { name: "mcp_list_tracks", kind: "MCP" } },
+    { type: "tool.progress", seq: 4, tool: { name: "mcp_list_tracks" }, message: "Checking SkillForge MCP" },
+    { type: "tool.completed", seq: 5, tool: { name: "mcp_list_tracks" } },
+    { type: "tool.failed", seq: 6, tool: { name: "backup" }, error: "skipped" },
+    { type: "agent.completed", seq: 7, source: { agent: "catalog_scout" } },
+    { type: "agent.failed", seq: 8, source: { agent: "optional_node" }, error: "timeout" },
+    { type: "turn.steering.received", seq: 9, input: "prefer Apache-2.0" },
+    { type: "turn.steering.applied", seq: 10, input: "prefer Apache-2.0" },
+    { type: "agent.output.delta", seq: 11, delta: "internal note", visibility: "developer" },
+    { type: "agent.output.delta", seq: 12, delta: "Hello world", visibility: "user" },
+    { type: "turn.completed", seq: 13 },
+  ];
+  for (const ev of seqEvents) bus.ingestStreamEvent(ev);
+  trace.dispatchEvent(new CustomEvent("event", { detail: { id: "r1", kind: "run", phase: "end", durationMs: 320 } }));
+
+  assert.equal(bus.events.filter((e) => e.type === AG_UI_EVENTS.TOOL_CALL_START).length, 1);
+  assert.ok(bus.events.some((e) => e.type === AG_UI_EVENTS.CUSTOM && e.name === "agui.progress"));
+  assert.ok(bus.events.some((e) => e.type === AG_UI_EVENTS.CUSTOM && e.name === "agui.steering"));
+  assert.ok(bus.events.some((e) => e.type === AG_UI_EVENTS.CUSTOM && e.name === "agui.developer_delta"));
+  const telemetry = bus.getLastTurnTelemetry();
+  assert.ok(telemetry);
+  assert.equal(telemetry.estimated, true);
+  assert.ok(telemetry.inputTokens > 0);
 });

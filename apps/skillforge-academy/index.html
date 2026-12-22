@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>SkillForge Academy — 8 Enterprise AI &amp; Open Agentic Web Courses</title>
+  <meta name="color-scheme" content="light dark" />
+  <title>SkillForge Academy — Enterprise AI &amp; Open Agentic Web Courses</title>
   <link rel="agent-manifest" type="application/json" href="/agent-manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -14,7 +15,7 @@
   <header class="sf-topbar" role="banner">
     <a class="sf-brand" href="./">
       <div class="sf-mark" aria-hidden="true">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M12 3L2 9l10 6 10-6-10-6z" />
           <path d="M2 15l10 6 10-6" />
         </svg>
@@ -26,27 +27,39 @@
     </a>
 
     <nav class="sf-nav-actions" aria-label="Primary actions">
-      <span class="badge badge-cyan hide-sm">MCP 2025-06-18 Live</span>
-      <button type="button" id="sf-vault-btn" class="btn btn-secondary btn-sm hide-sm" title="Manage API keys & dynamic models">API Keys</button>
-      <a id="arbitermesh-link" class="btn btn-secondary btn-sm" href="https://arbitermesh-desk.pages.dev/">ArbiterMesh ↗</a>
-      <button type="button" id="sf-theme-btn" class="icon-btn" aria-label="Toggle color theme" aria-pressed="false">
+      <span class="badge badge-cyan hide-md">MCP Live</span>
+      <button type="button" id="sf-bag-btn" class="btn btn-secondary btn-sm sf-bag-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="sf-bag-drawer" title="View saved cohort holds">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
+          <path d="M3 6h18" />
+          <path d="M16 10a4 4 0 0 1-8 0" />
+        </svg>
+        <span class="hide-sm">Holds</span>
+        <span id="sf-bag-count" class="sf-bag-count" hidden>0</span>
+      </button>
+      <button type="button" id="sf-vault-btn" class="btn btn-secondary btn-sm sf-vault-btn" aria-label="API Key Settings" title="Manage API key and live models">
+        <span class="agui-dot amber" id="sf-vault-dot" aria-hidden="true"></span>
+        <span id="sf-vault-label">API Key</span>
+      </button>
+      <a id="arbitermesh-link" class="btn btn-secondary btn-sm hide-sm" href="https://arbitermesh-desk.pages.dev/">ArbiterMesh ↗</a>
+      <button type="button" id="sf-theme-btn" class="icon-btn" aria-label="Toggle color theme" aria-pressed="false" title="Toggle light/dark theme">
         <span id="sf-theme-icon" aria-hidden="true">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
         </span>
       </button>
-      <button type="button" id="sf-header-copilot-btn" class="btn btn-primary btn-sm">Copilot</button>
+      <button type="button" id="sf-header-copilot-btn" class="btn btn-primary btn-sm hide-sm">Copilot</button>
     </nav>
   </header>
 
-  <section class="sf-hero">
+  <section class="sf-hero" aria-labelledby="sf-hero-title">
     <div class="sf-hero-inner">
-      <div>
-        <div class="sf-hero-kicker">Origin 2 · Streamable HTTP MCP &amp; Action Bridge</div>
-        <h1>Enterprise AI &amp; Open Agentic Web Academy</h1>
-        <p>8 production-grade hands-on tracks with verified open-source attribution licenses (Apache-2.0, CC-BY-4.0, MIT), deterministic team volume discounts, and live agent-to-agent quoting.</p>
+      <div class="sf-hero-copy">
+        <div id="sf-hero-kicker" class="sf-hero-kicker">Open-Attribution AI Academy · Live MCP Pricing</div>
+        <h1 id="sf-hero-title">Enterprise AI &amp; Open Agentic Web Academy</h1>
+        <p id="sf-hero-desc">Production-grade hands-on tracks with verified open-source attribution licenses (Apache-2.0, CC-BY-4.0, MIT), deterministic team volume discounts, and live cohort quoting.</p>
         <div class="sf-hero-cta">
-          <a href="#catalog-section" class="btn" style="background:#26EFE9;color:#000033;">Browse 8 Courses</a>
-          <a href="#booking-section" class="btn" style="background:rgba(255,255,255,0.12);color:#FFFFFF;border-color:rgba(255,255,255,0.3);">Configure Team Bundle</a>
+          <a id="sf-hero-browse-cta" href="#catalog-section" class="btn sf-hero-btn-primary">Browse Courses</a>
+          <button type="button" id="sf-hero-ask-btn" class="btn sf-hero-btn-ghost">Ask Copilot to Recommend</button>
         </div>
       </div>
       <div class="sf-hero-orb" aria-hidden="true">
@@ -56,101 +69,186 @@
   </section>
 
   <main class="sf-main">
-    <section id="catalog-section" aria-label="Course catalog">
-      <div class="sf-toolbar" style="margin-bottom:16px;">
+    <section id="catalog-section" class="sf-catalog-section" aria-label="Course catalog">
+      <div class="sf-filter-bar">
         <div id="sf-category-pills" class="sf-pills" role="tablist" aria-label="Course categories">
-          <button type="button" class="sf-cat-btn active" data-group="All">All (8)</button>
+          <button type="button" class="sf-cat-btn active" data-group="All">All</button>
           <button type="button" class="sf-cat-btn" data-group="Multi-Agent">Multi-Agent</button>
           <button type="button" class="sf-cat-btn" data-group="Protocols & MCP">Protocols &amp; MCP</button>
-          <button type="button" class="sf-cat-btn" data-group="UI & AG-UI">UI &amp; AG-UI</button>
+          <button type="button" class="sf-cat-btn" data-group="AG-UI & Design">AG-UI &amp; Design</button>
           <button type="button" class="sf-cat-btn" data-group="Trust & Security">Trust &amp; Security</button>
+          <button type="button" class="sf-cat-btn" data-group="Cloud & LLMOps">Cloud &amp; LLMOps</button>
+          <button type="button" class="sf-cat-btn" data-group="Agentic Commerce">Agentic Commerce</button>
         </div>
-        <input id="sf-search-input" class="sf-search" type="search" placeholder="Search 8 courses, licenses, topics…" aria-label="Search courses" />
+
+        <div class="sf-controls-row">
+          <div class="sf-search-wrap">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+            <input id="sf-search-input" class="sf-search" type="search" placeholder="Search courses, licenses, topics…" aria-label="Search courses" />
+          </div>
+
+          <select id="sf-difficulty-select" class="sf-select" aria-label="Filter by difficulty">
+            <option value="all">All Levels</option>
+          </select>
+
+          <select id="sf-license-select" class="sf-select" aria-label="Filter by open license">
+            <option value="all">All Licenses</option>
+          </select>
+
+          <select id="sf-sort-select" class="sf-select" aria-label="Sort courses">
+            <option value="featured">Sort: Featured</option>
+            <option value="price_asc">Price: Low → High</option>
+            <option value="price_desc">Price: High → Low</option>
+            <option value="rating_desc">Top Rated</option>
+            <option value="sla_asc">Fastest SLA</option>
+          </select>
+
+          <select id="sf-per-page-select" class="sf-select sf-select-compact" aria-label="Courses per page">
+            <option value="8" selected>8 / page</option>
+            <option value="12">12 / page</option>
+          </select>
+
+          <button type="button" id="sf-reset-filters" class="btn btn-ghost btn-sm" hidden>Reset</button>
+        </div>
       </div>
 
       <div id="catalog-grid" class="course-grid"></div>
 
-      <div class="sf-pagination" style="margin-top:18px;">
-        <span id="sf-page-info" class="small muted">Showing 1–8 of 8 courses</span>
-        <div style="display:flex;gap:8px;align-items:center;">
-          <button type="button" id="sf-prev-page" class="btn btn-secondary btn-sm" disabled>← Previous</button>
-          <span id="sf-page-num" class="mono small">Page 1 / 1</span>
+      <nav id="sf-pagination" class="sf-pagination" aria-label="Catalog pagination">
+        <span id="sf-page-info" class="small muted">Loading catalog…</span>
+        <div class="sf-page-controls">
+          <button type="button" id="sf-prev-page" class="btn btn-secondary btn-sm" disabled>← Prev</button>
+          <div id="sf-page-buttons" class="sf-page-nums"></div>
           <button type="button" id="sf-next-page" class="btn btn-secondary btn-sm" disabled>Next →</button>
         </div>
-      </div>
+      </nav>
     </section>
+  </main>
 
-    <section id="booking-section" class="sf-section-card" aria-labelledby="booking-heading">
-      <h2 id="booking-heading">Configure Bundle &amp; Reserve Cohort Hold</h2>
-      <p class="small muted" style="margin:0;">Deterministic volume pricing updates live: 5% off for 3–4 seats, 10% off for 5+ seats.</p>
+  <footer class="sf-footer" role="contentinfo">
+    <div class="sf-footer-inner">
+      <div class="sf-footer-top">
+        <div class="sf-footer-brand">
+          <strong>SkillForge Academy</strong>
+          <span class="small muted">Enterprise AI &amp; Open Agentic Web Training</span>
+        </div>
+        <div class="sf-footer-links">
+          <a href="#catalog-section">Catalog</a>
+          <a href="./mcp">MCP Endpoint</a>
+          <a id="sf-footer-desk-link" href="https://arbitermesh-desk.pages.dev/">ArbiterMesh Desk ↗</a>
+        </div>
+      </div>
+      <div class="sf-policy-strip">
+        <p id="attribution-policy" class="sf-policy-item">All SkillForge Academy tracks publish explicit Apache-2.0, CC-BY-4.0, or MIT attribution metadata for AI Commons receipts.</p>
+        <p id="cancellation-policy" class="sf-policy-item">Volume discounts apply automatically: 5% off for 3–4 seats and 10% off for 5+ seats. Confirmed holds cannot be modified online.</p>
+        <p id="mcp-endpoint-note" class="sf-policy-item">External agents may verify quotes via Streamable HTTP MCP 2025-06-18 at /mcp or via bridge/action-bridge.html.</p>
+      </div>
+    </div>
+  </footer>
 
-      <div class="sf-booking-grid">
-        <div style="display:grid;gap:14px;">
-          <div class="field-2col">
+  <!-- Course Detail & Bundle Checkout Modal -->
+  <dialog id="sf-course-dialog" class="sf-course-dialog" aria-labelledby="sf-cd-title">
+    <div class="sf-cd-shell">
+      <button type="button" id="sf-cd-close" class="icon-btn sf-cd-close" aria-label="Close course details">✕</button>
+
+      <div class="sf-cd-grid">
+        <div class="sf-cd-overview">
+          <div class="sf-cd-media">
+            <img id="sf-cd-image" class="sf-cd-img" src="./assets/courses/01-multiagent-systems.jpg" alt="" />
+          </div>
+          <div id="sf-cd-badges" class="course-badges"></div>
+          <h2 id="sf-cd-title" class="sf-cd-title">Course Title</h2>
+          <p id="sf-cd-excerpt" class="sf-cd-excerpt"></p>
+          <div id="sf-cd-stats" class="sf-cd-stats"></div>
+
+          <div class="sf-cd-block">
+            <h3 class="sf-cd-subhead">Syllabus Modules</h3>
+            <div id="sf-cd-modules" class="sf-cd-modules"></div>
+          </div>
+
+          <div class="sf-cd-block">
+            <h3 class="sf-cd-subhead">Prerequisites</h3>
+            <div id="sf-cd-prereqs" class="sf-cd-prereqs"></div>
+          </div>
+
+          <p id="sf-cd-attribution" class="small muted sf-cd-attr"></p>
+        </div>
+
+        <div class="sf-cd-checkout">
+          <div class="sf-checkout-head">
+            <h3>Configure Team Bundle</h3>
+            <span class="small muted">5% off 3–4 seats · 10% off 5+ seats</span>
+          </div>
+
+          <form id="hold-form" class="sf-checkout-form">
             <div class="field">
               <label for="track-select">Selected Course</label>
               <select id="track-select"></select>
             </div>
-            <div class="field">
-              <label for="seats-input">Team Seats (1–25)</label>
-              <input id="seats-input" type="number" min="1" max="25" value="2" />
-            </div>
-            <div class="field">
-              <label for="cohort-date-select">Cohort Start Date</label>
-              <select id="cohort-date-select"></select>
-            </div>
-            <div class="field" style="justify-content:end;">
-              <label class="inline-check" style="height:38px;padding:0 12px;background:var(--bg-inset);border:1px solid var(--border);border-radius:9px;">
-                <input id="addon-input" type="checkbox" checked />
-                Include 30d Cloud Sandbox (+$150/seat)
-              </label>
-            </div>
-          </div>
 
-          <form id="hold-form" style="display:grid;gap:12px;">
+            <div class="field-2col">
+              <div class="field">
+                <label for="seats-input">Team Seats (1–25)</label>
+                <input id="seats-input" type="number" min="1" max="25" value="2" />
+              </div>
+              <div class="field">
+                <label for="cohort-date-select">Cohort Start Date</label>
+                <select id="cohort-date-select"></select>
+              </div>
+            </div>
+
+            <label class="inline-check sf-addon-toggle">
+              <input id="addon-input" type="checkbox" checked />
+              <span>Include 30d Cloud Sandbox (+$150/seat)</span>
+            </label>
+
+            <div id="quote-summary" class="quote-box"></div>
+
             <div class="field-2col">
               <div class="field">
                 <label for="contact-name">Contact Full Name</label>
-                <input id="contact-name" type="text" required maxlength="80" placeholder="Alex Mercer" />
+                <input id="contact-name" type="text" required maxlength="80" placeholder="Alex Mercer" autocomplete="name" />
               </div>
               <div class="field">
                 <label for="contact-email">Work Email</label>
-                <input id="contact-email" type="email" required maxlength="120" placeholder="alex@example.org" />
+                <input id="contact-email" type="email" required maxlength="120" placeholder="alex@example.org" autocomplete="email" />
               </div>
             </div>
+
             <p id="form-error" class="error-text" hidden></p>
-            <div style="display:flex;gap:10px;flex-wrap:wrap;">
-              <button type="submit" class="btn btn-primary">Reserve Cohort Hold</button>
-              <button type="button" id="sf-negotiate-link" class="btn btn-secondary">Negotiate in ArbiterMesh ↗</button>
+
+            <div class="sf-checkout-actions">
+              <button type="submit" class="btn btn-primary sf-btn-block">Reserve Cohort Hold</button>
+              <div class="sf-checkout-secondary">
+                <button type="button" id="sf-negotiate-link" class="btn btn-secondary btn-sm">Negotiate in ArbiterMesh ↗</button>
+                <button type="button" id="sf-cd-ask-btn" class="btn btn-ghost btn-sm">Ask AI</button>
+              </div>
             </div>
           </form>
         </div>
-
-        <div id="quote-summary" class="quote-box"></div>
       </div>
-    </section>
+    </div>
+  </dialog>
 
-    <section class="sf-section-card" aria-labelledby="holds-heading">
-      <h2 id="holds-heading">Session Cohort Holds</h2>
-      <div id="holds-list" style="margin-top:10px;"></div>
-      <div class="policy-grid">
-        <div id="attribution-policy" class="policy-box">All SkillForge Academy tracks publish explicit Apache-2.0, CC-BY-4.0, or MIT attribution metadata for AI Commons receipts.</div>
-        <div id="cancellation-policy" class="policy-box">Volume discounts apply automatically: 5% off for 3–4 seats and 10% off for 5+ seats. Confirmed holds cannot be modified online.</div>
-        <div id="mcp-endpoint-note" class="policy-box">External agents may verify quotes via Streamable HTTP MCP 2025-06-18 at /mcp or via bridge/action-bridge.html.</div>
+  <!-- Slide-Over Reservations Bag Drawer -->
+  <div id="sf-bag-backdrop" class="sf-drawer-backdrop" hidden></div>
+  <aside id="sf-bag-drawer" class="sf-bag-drawer" role="dialog" aria-modal="true" aria-label="Saved cohort holds" aria-hidden="true">
+    <div class="drawer-head">
+      <div>
+        <strong class="drawer-title">Reservations Bag</strong>
+        <span id="sf-bag-summary" class="small muted">0 holds saved locally</span>
       </div>
-    </section>
-
-    <section class="sf-section-card" aria-labelledby="sf-runtime-heading">
-      <h2 id="sf-runtime-heading">Neuro SAN Runtime &amp; Conformance Console</h2>
-      <p class="small muted" style="margin:0 0 12px;">Untouched reference runtime/ mount for direct Stage 1 conformance checks and BYOK diagnostics.</p>
-      <div id="agent-app" class="runtime-audit-mount">
-        <div data-ns-slot="header"></div>
-        <div data-ns-slot="chat"></div>
-        <div data-ns-slot="agents"></div>
-        <div data-ns-slot="settings"></div>
-      </div>
-    </section>
-  </main>
+      <button type="button" id="sf-bag-close" class="icon-btn" aria-label="Close Reservations Bag">✕</button>
+    </div>
+    <div id="sf-bag-list" class="sf-bag-list"></div>
+    <div class="sf-bag-foot">
+      <p class="small muted" style="margin:0;">Holds are stored in your browser and never share contact details with external sites.</p>
+      <button type="button" id="sf-bag-browse-btn" class="btn btn-secondary btn-sm">Continue Browsing</button>
+    </div>
+  </aside>
 
   <!-- Floating Right-Side Copilot Toggle -->
   <button type="button" id="sf-copilot-fab" class="copilot-fab" aria-haspopup="dialog" aria-expanded="false" aria-controls="sf-copilot-drawer">
@@ -166,54 +264,67 @@
       <div class="drawer-title-wrap">
         <canvas id="sf-drawer-orb" aria-hidden="true"></canvas>
         <div>
-          <strong style="font-size:14px;display:block;line-height:1.2;">SkillForge Copilot</strong>
-          <span id="assistant-status" class="small muted" role="status" aria-live="polite">Initializing AG-UI harness…</span>
+          <strong class="drawer-title">SkillForge Copilot</strong>
+          <span id="assistant-status" class="small muted" role="status" aria-live="polite">Initializing SkillForge AI…</span>
         </div>
       </div>
       <button type="button" id="sf-drawer-close" class="icon-btn" aria-label="Close Copilot drawer">✕</button>
     </div>
 
+    <div class="sf-thread-strip">
+      <button type="button" id="sf-thread-history-btn" class="sf-thread-title-btn" aria-haspopup="menu" aria-expanded="false" title="Browse chat history">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+        </svg>
+        <span id="sf-thread-title" class="sf-thread-title-text">New chat</span>
+        <span aria-hidden="true">▾</span>
+      </button>
+      <button type="button" id="sf-header-new-chat-btn" class="btn btn-secondary btn-xs" title="Archive current chat and start fresh">+ New Chat</button>
+      <div id="sf-thread-popover" class="sf-thread-popover-wrap" hidden></div>
+    </div>
+
     <div id="sf-drawer-welcome" class="drawer-welcome">
       <h3>How can I help you pick a track?</h3>
-      <p>Compare all 8 courses, calculate team discounts, verify open licenses, or place a cohort hold.</p>
-      <div class="drawer-chips">
-        <button type="button" class="chip-btn" data-prompt="Compare all 8 SkillForge courses and recommend the best 2 for a multi-agent engineering team.">Compare 8 courses</button>
-        <button type="button" class="chip-btn" data-prompt="Quote 4 seats of the Neuro SAN & Multi-Agent Systems Bootcamp with the 30-day cloud sandbox.">Quote 4 seats</button>
-        <button type="button" class="chip-btn" data-prompt="Which courses use MIT or Apache-2.0 attribution licenses?">Check licenses</button>
-      </div>
+      <p id="sf-welcome-desc">Compare courses, calculate team discounts, verify open licenses, or reserve a cohort hold.</p>
+      <div id="sf-welcome-chips" class="drawer-chips"></div>
     </div>
 
     <div id="sf-agui-thread" class="agui-thread" role="log" aria-live="polite"></div>
 
-    <div class="drawer-composer-wrap">
-      <div class="composer-shell">
+    <div id="sf-composer-wrap" class="drawer-composer-wrap">
+      <div id="sf-composer-shell" class="composer-shell">
         <div id="sf-model-popover" class="mp-popover" hidden></div>
-        <textarea id="sf-composer-input" class="composer-textarea" rows="1" placeholder="Ask about any of the 8 courses, quotes, or licenses…"></textarea>
+        <div id="sf-usage-popover" class="sf-usage-popover" hidden></div>
+        <textarea id="sf-composer-input" data-agent-check="input" class="composer-textarea" rows="1" placeholder="Ask about courses, quotes, or licenses…"></textarea>
         <div class="composer-toolbar">
           <div class="composer-left">
-            <button type="button" id="sf-model-picker-btn" class="composer-model-btn" aria-haspopup="menu" aria-expanded="false" title="Switch provider or dynamically fetched model">
+            <button type="button" id="sf-model-picker-btn" class="composer-model-btn" aria-haspopup="menu" aria-expanded="false" title="Switch provider or live model">
               <span class="agui-dot amber" id="sf-model-dot" aria-hidden="true"></span>
               <span class="composer-model-label" id="sf-model-label">Connect API Key</span>
               <span aria-hidden="true">▾</span>
             </button>
-            <span class="composer-mode-pill">Ask First</span>
+            <div class="segmented sf-mode-toggle" role="group" aria-label="Copilot approval mode">
+              <button type="button" id="sf-mode-assisted" class="seg-btn sf-mode-btn active" title="Ask before peer calls">Assisted</button>
+              <button type="button" id="sf-mode-auto" class="seg-btn sf-mode-btn" title="Auto-approve read-only discovery">Auto Scout</button>
+            </div>
           </div>
           <div class="composer-right">
-            <button type="button" id="sf-new-chat-btn" class="composer-icon-btn" title="New chat">+</button>
-            <button type="button" id="sf-send-btn" class="composer-send-btn" aria-label="Send message">
+            <button type="button" id="sf-usage-btn" class="composer-icon-btn" aria-haspopup="dialog" aria-expanded="false" title="This chat so far (token usage)" aria-label="Session token usage">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="13" r="8" />
+                <path d="M12 13l3.5-3.5" />
+                <path d="M9.5 2.5h5" />
+              </svg>
+            </button>
+            <button type="button" id="sf-new-chat-btn" class="composer-icon-btn" title="New chat" aria-label="New chat">+</button>
+            <button type="button" id="sf-send-btn" data-agent-check="send" class="composer-send-btn" aria-label="Send message">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
             </button>
           </div>
         </div>
       </div>
     </div>
-
   </aside>
-
-  <!-- Syllabus Detail Dialog -->
-  <dialog id="sf-syllabus-dialog" class="sf-dialog" aria-labelledby="sf-syl-title">
-    <div id="sf-syl-body"></div>
-  </dialog>
 
   <div id="sf-toast-stack" class="toast-stack" aria-live="polite"></div>
 

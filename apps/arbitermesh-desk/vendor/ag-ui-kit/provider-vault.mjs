@@ -4,8 +4,10 @@
  * Unlike single-key forms with hardcoded dropdowns, this vault lets users store
  * API keys for ALL providers simultaneously in browser `localStorage`, queries
  * each provider's live `/models` endpoint on demand (including Google Gemini
- * `v1beta/openai/models` + native `v1beta/models` fallback), and feeds a unified
- * VS Code Copilot-style composer dropdown + Auto-Router across all ready keys.
+ * `v1beta/openai/models` + native `v1beta/models` fallback), runs a bounded
+ * parallel chat health probe to hide retired/404 and quota-limited/429 models,
+ * supports PKCE OAuth profile sync (Otari US/EU & OpenRouter), and feeds a
+ * unified VS Code Copilot-style composer dropdown + Auto-Router.
  */
 
 export const VAULT_STORAGE_KEY = "am-provider-vault-v2";
@@ -75,11 +77,11 @@ export const PROVIDER_CATALOG = Object.freeze([
     shortLabel: "OpenAI",
     badge: "Direct / Relay",
     keyUrl: "https://platform.openai.com/api-keys",
-    keyPlaceholder: "Paste sk-proj-... or sk-svcacct-...",
+    keyPlaceholder: "Paste sk-proj-... or sk-...",
     keyRequired: true,
     router: "https://api.openai.com/v1",
     modelsEndpoint: "https://api.openai.com/v1/models",
-    prefixes: ["sk-proj-", "sk-svcacct-"],
+    prefixes: ["sk-proj-", "sk-svcacct-", "sk-"],
     transport: "direct",
     note: "Lists live GPT models; falls back to stateless /api/llm-relay/openai/models if CORS blocks.",
   },
@@ -113,22 +115,64 @@ export const PROVIDER_CATALOG = Object.freeze([
   },
 ]);
 
-const NON_CHAT_MODEL_RE = /(embedding|embed-|whisper|tts|dall-e|imagen|-image|moderation|audio|transcribe|realtime|babbage|davinci|aqa|text-search|rerank|veo|lyria|robotics|computer-use|banana)/i;
+/**
+ * Curated live-verified fallback defaults per provider.
+ * Gemini list excludes retired `gemini-2.5-*` and quota-throttled `gemini-3.8-flash`
+ * so pasting a key immediately activates a fast working model before probing finishes.
+ */
+export const DEFAULT_MODELS = Object.freeze({
+  gemini: Object.freeze([
+    "models/gemini-3.5-flash-lite",
+    "models/gemini-3-flash-preview",
+    "models/gemini-flash-lite-latest",
+    "models/gemini-3.1-flash-lite-preview",
+  ]),
+  otari: Object.freeze([
+    "alibaba/qwen3.8-flash",
+    "openai/gpt-4o-mini",
+  ]),
+  openrouter: Object.freeze([
+    "google/gemma-4-31b-it:free",
+    "openai/gpt-4o-mini",
+  ]),
+  claude: Object.freeze([
+    "claude-sonnet-4-6",
+    "claude-haiku-4-5",
+  ]),
+  openai: Object.freeze([
+    "gpt-4.1-mini",
+    "gpt-4o-mini",
+  ]),
+  azure: Object.freeze([]),
+  custom: Object.freeze([
+    "llama3.2",
+  ]),
+});
+
+// Filters out non-chat, realtime/live/duplex, TTS, media, embedding, and experimental non-chat models.
+const NON_CHAT_MODEL_RE = /(embedding|embed-|whisper|tts|dall-e|imagen|-image|moderation|audio|transcribe|realtime|(-live|live-|\blive\b)|duplex|genie|antigravity|babbage|davinci|aqa|text-search|rerank|veo|lyria|robotics|computer-use|banana)/i;
+
+const NON_LIVE_STATUSES = new Set(["quota", "retired", "unsupported"]);
 
 function modelRankScore(providerId, id) {
-  const s = id.toLowerCase();
+  const s = String(id || "").toLowerCase();
   if (providerId === "gemini") {
-    if (s === "models/gemini-3-flash-preview") return 1050;
-    if (s === "models/gemini-3.5-flash-lite") return 1000;
-    if (s === "models/gemini-flash-lite-latest") return 960;
-    if (s === "models/gemini-flash-latest") return 920;
-    if (s === "models/gemini-3.1-pro-preview") return 780;
-    if (s === "models/gemini-2.5-pro") return 720;
-    if (s === "models/gemini-2.5-flash") return 200; // deprecated for newer AQ. keys
-    if (s.includes("gemini-3") && s.includes("flash")) return 880;
-    if (s.includes("gemini-3")) return 840;
-    if (s.includes("flash")) return 650;
-    if (s.includes("pro")) return 600;
+    // Ordered strictly by live-verified fast response sweep; re-ranked by latency after probing.
+    if (s === "models/gemini-3.5-flash-lite") return 1100;
+    if (s === "models/gemini-3-flash-preview") return 1080;
+    if (s === "models/gemini-flash-lite-latest") return 1040;
+    if (s === "models/gemini-3.1-flash-lite-preview") return 1000;
+    if (s.includes("gemini-3.5") && s.includes("flash-lite")) return 960;
+    if (s.includes("gemini-3.1") && s.includes("flash-lite")) return 940;
+    if (s.includes("gemini-3") && s.includes("flash") && !s.includes("3.8")) return 880;
+    if (s.includes("gemini-flash-lite")) return 850;
+    if (s.includes("gemini-3")) return 760;
+    if (s === "models/gemini-flash-latest") return 620;
+    if (s === "models/gemini-3.1-pro-preview") return 600;
+    if (s.includes("gemini-2.5")) return 50; // retired on newer keys
+    if (s.includes("gemini-3.8-flash")) return 120; // frequently 429 quota-limited
+    if (s.includes("flash")) return 500;
+    if (s.includes("pro")) return 400;
     return 100;
   }
   if (providerId === "otari") {
@@ -136,13 +180,125 @@ function modelRankScore(providerId, id) {
     if (s.includes("gpt-4o-mini")) return 900;
     return 500;
   }
+  if (providerId === "openrouter") {
+    if (s.includes("gemma-4-31b-it:free")) return 950;
+    if (s.includes("gpt-4o-mini")) return 900;
+  }
   if (s.includes("sonnet-4") || s.includes("gpt-4.1-mini") || s.includes("gpt-5")) return 850;
   if (s.includes("flash") || s.includes("mini")) return 750;
   return 500;
 }
 
+function toModelObject(providerId, item) {
+  if (typeof item === "string") {
+    let id = item.trim();
+    if (!id) return null;
+    if (providerId === "gemini" && !id.startsWith("models/")) id = `models/${id}`;
+    return {
+      id,
+      label: id.replace(/^models\//, ""),
+      providerId,
+      contextLength: null,
+      supportsTools: true,
+    };
+  }
+  if (!item || typeof item !== "object") return null;
+  let id = String(item.id || item.name || "").trim();
+  if (!id) return null;
+  if (providerId === "gemini" && !id.startsWith("models/")) id = `models/${id}`;
+  return {
+    ...item,
+    id,
+    label: String(item.label || item.display_name || item.displayName || item.name || id).replace(/^models\//, ""),
+    providerId: item.providerId || providerId,
+  };
+}
+
+function redactSecret(text, secret) {
+  const raw = String(text || "");
+  const cleanSecret = String(secret || "").trim();
+  if (cleanSecret.length >= 4 && raw.includes(cleanSecret)) {
+    return raw.split(cleanSecret).join("[redacted]");
+  }
+  return raw;
+}
+
+function hasChatPayload(json) {
+  if (!json || typeof json !== "object") return false;
+  if (Array.isArray(json.choices) && json.choices.length > 0) return true;
+  if (Array.isArray(json.content) && json.content.length > 0) return true;
+  if (typeof json.content === "string") return true;
+  if (Array.isArray(json.candidates) && json.candidates.length > 0) return true;
+  return false;
+}
+
+function absolutizeRelayUrl(url, relayOrigin = "") {
+  const value = String(url || "").trim();
+  if (!value.startsWith("/")) return value;
+  const origin = String(relayOrigin || (typeof location !== "undefined" ? location.origin : "")).replace(/\/$/, "");
+  return origin ? `${origin}${value}` : value;
+}
+
+function resolveAzureCandidateRouter({ baseUrl, azureDeployment, azureApiVersion, modelId, relayOrigin }) {
+  const base = String(baseUrl || "").trim();
+  if (base.startsWith("/api/llm-relay/azure/") || /\/api\/llm-relay\/azure\//.test(base)) {
+    const abs = absolutizeRelayUrl(base, relayOrigin);
+    try {
+      const parsed = new URL(abs);
+      const parts = parsed.pathname.split("/");
+      // ["", "api", "llm-relay", "azure", encodedHost, deployment, apiVersion]
+      if (parts.length >= 7 && modelId) {
+        parts[5] = encodeURIComponent(modelId);
+        parsed.pathname = parts.join("/");
+        return parsed.toString().replace(/\/$/, "");
+      }
+      return abs.replace(/\/$/, "");
+    } catch {
+      return abs.replace(/\/$/, "");
+    }
+  }
+  const dep = modelId || String(azureDeployment || "").split(",").map((s) => s.trim()).filter(Boolean)[0] || "";
+  if (base && dep) {
+    return absolutizeRelayUrl(
+      buildAzureRelayRouter({ endpoint: base, deployment: dep, apiVersion: azureApiVersion || "2024-10-21" }),
+      relayOrigin,
+    );
+  }
+  return absolutizeRelayUrl(base, relayOrigin).replace(/\/$/, "");
+}
+
 /**
- * Infer provider + gateway region from an API key prefix.
+ * Return the first sensible default model ID for a provider so saving a pasted key
+ * works in one click without requiring a separate Fetch step.
+ */
+export function getDefaultModelForProvider(providerId, entry = {}) {
+  if (providerId === "azure") {
+    const firstDep = String(entry?.azureDeployment || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean)[0];
+    return firstDep || "";
+  }
+  const list = DEFAULT_MODELS[providerId];
+  return Array.isArray(list) && list.length ? list[0] : "";
+}
+
+/**
+ * Return curated fallback model objects for a provider.
+ */
+export function getDefaultModelsForProvider(providerId, entry = {}) {
+  if (providerId === "azure") {
+    return String(entry?.azureDeployment || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((id) => ({ id, label: id, providerId: "azure", contextLength: null, supportsTools: true }));
+  }
+  return (DEFAULT_MODELS[providerId] || []).map((id) => toModelObject(providerId, id)).filter(Boolean);
+}
+
+/**
+ * Infer provider + gateway region from an API key prefix (longest prefix wins).
  */
 export function detectProviderFromKey(apiKey) {
   const key = String(apiKey || "").trim();
@@ -227,8 +383,248 @@ export function normalizeDiscoveredModels(providerId, payload, { includeNonChat 
 }
 
 /**
+ * Probe candidate chat models in bounded parallel batches with minimal requests
+ * (`max_tokens: 4`, `temperature: 0`, prompt `"ping"`), classifying each strictly
+ * by HTTP status and JSON payload validity.
+ *
+ * Returns `{ live, quota, retired, unsupported, checkedAt, summary }` with `live`
+ * sorted fastest-first (`latencyMs` ascending).
+ */
+export async function probeModelsHealth({
+  providerId = "custom",
+  baseUrl = "",
+  apiKey = "",
+  apiStyle = "",
+  region = "us",
+  azureDeployment = "",
+  azureApiVersion = "2024-10-21",
+  relayOrigin = "",
+  models = [],
+  fetchImpl = globalThis.fetch,
+  batchSize = 6,
+  timeoutMs = 3500,
+  onProgress = null,
+} = {}) {
+  const spec = PROVIDER_CATALOG.find((p) => p.id === providerId);
+  const key = String(apiKey || "").trim();
+  const limit = Math.max(1, Number(batchSize) || 6);
+  const timeout = Math.max(100, Number(timeoutMs) || 3500);
+
+  let candidates = (Array.isArray(models) ? models : [])
+    .map((m) => toModelObject(providerId, m))
+    .filter(Boolean);
+
+  if (!candidates.length && providerId === "azure" && azureDeployment) {
+    candidates = getDefaultModelsForProvider("azure", { azureDeployment });
+  }
+
+  const defaultBase = baseUrl
+    || (providerId === "otari" && region === "eu" ? spec?.euRouter : spec?.router)
+    || "";
+
+  const effectiveStyle = apiStyle
+    ? String(apiStyle).toLowerCase()
+    : (providerId === "claude" || /api\.anthropic\.com/i.test(defaultBase))
+      ? "anthropic"
+      : "openai";
+
+  const live = [];
+  const quota = [];
+  const retired = [];
+  const unsupported = [];
+
+  const probeOne = async (model) => {
+    const started = performance.now();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeout);
+    try {
+      const resolvedBase = providerId === "azure"
+        ? resolveAzureCandidateRouter({
+            baseUrl: defaultBase,
+            azureDeployment,
+            azureApiVersion,
+            modelId: model.id,
+            relayOrigin,
+          })
+        : absolutizeRelayUrl(defaultBase, relayOrigin).replace(/\/$/, "");
+
+      let url = "";
+      let headers = { "Content-Type": "application/json" };
+      let body = null;
+
+      if (effectiveStyle === "anthropic") {
+        url = /\/messages$/i.test(resolvedBase) ? resolvedBase : `${resolvedBase}/messages`;
+        if (key) headers["x-api-key"] = key;
+        headers["anthropic-version"] = "2023-06-01";
+        headers["anthropic-dangerous-direct-browser-access"] = "true";
+        body = {
+          model: model.id,
+          messages: [{ role: "user", content: "ping" }],
+          max_tokens: 4,
+          temperature: 0,
+        };
+      } else {
+        url = /\/chat\/completions$/i.test(resolvedBase) ? resolvedBase : `${resolvedBase}/chat/completions`;
+        if (key) headers.Authorization = `Bearer ${key}`;
+        if (url.includes("api.anthropic.com")) {
+          headers["anthropic-dangerous-direct-browser-access"] = "true";
+        }
+        body = {
+          model: model.id,
+          messages: [{ role: "user", content: "ping" }],
+          max_tokens: 4,
+          temperature: 0,
+          stream: false,
+        };
+      }
+
+      const resp = await fetchImpl(url, {
+        method: "POST",
+        headers,
+        signal: controller.signal,
+        body: JSON.stringify(body),
+      });
+      const latencyMs = Math.round(performance.now() - started);
+      const httpStatus = resp.status;
+      const txt = await resp.text().catch(() => "");
+      let json = null;
+      try { json = txt ? JSON.parse(txt) : null; } catch {}
+
+      if (httpStatus === 200) {
+        if (hasChatPayload(json)) {
+          return { ...model, status: "live", httpStatus: 200, latencyMs };
+        }
+        return {
+          ...model,
+          status: "unsupported",
+          httpStatus: 200,
+          latencyMs,
+          error: "HTTP 200 returned non-chat or empty JSON response.",
+        };
+      }
+      if (httpStatus === 429) {
+        return {
+          ...model,
+          status: "quota",
+          httpStatus: 429,
+          latencyMs,
+          error: redactSecret(txt || "Rate or quota limit exceeded", key).slice(0, 140),
+        };
+      }
+      if (httpStatus === 404) {
+        return {
+          ...model,
+          status: "retired",
+          httpStatus: 404,
+          latencyMs,
+          error: redactSecret(txt || "Model not found or retired", key).slice(0, 140),
+        };
+      }
+      return {
+        ...model,
+        status: "unsupported",
+        httpStatus,
+        latencyMs,
+        error: redactSecret(txt || `HTTP ${httpStatus}`, key).slice(0, 140),
+      };
+    } catch (err) {
+      const latencyMs = Math.round(performance.now() - started);
+      const isTimeout = err?.name === "AbortError" || err?.name === "TimeoutError";
+      return {
+        ...model,
+        status: "unsupported",
+        httpStatus: 0,
+        latencyMs,
+        error: isTimeout
+          ? `Timed out after ${latencyMs}ms`
+          : redactSecret(err?.message || "Probe error", key).slice(0, 140),
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  onProgress?.({
+    done: 0,
+    total: candidates.length,
+    liveCount: 0,
+    quotaCount: 0,
+    retiredCount: 0,
+    unsupportedCount: 0,
+  });
+
+  let done = 0;
+  for (let i = 0; i < candidates.length; i += limit) {
+    const batch = candidates.slice(i, i + limit);
+    const results = await Promise.all(batch.map(probeOne));
+    for (const r of results) {
+      if (r.status === "live") live.push(r);
+      else if (r.status === "quota") quota.push(r);
+      else if (r.status === "retired") retired.push(r);
+      else unsupported.push(r);
+    }
+    done += batch.length;
+    onProgress?.({
+      done,
+      total: candidates.length,
+      liveCount: live.length,
+      quotaCount: quota.length,
+      retiredCount: retired.length,
+      unsupportedCount: unsupported.length,
+    });
+  }
+
+  live.sort((a, b) => {
+    const diff = (a.latencyMs ?? Number.POSITIVE_INFINITY) - (b.latencyMs ?? Number.POSITIVE_INFINITY);
+    return diff !== 0 ? diff : a.label.localeCompare(b.label);
+  });
+
+  const hidden = retired.length + unsupported.length;
+  const parts = [`${live.length} live`];
+  if (quota.length) parts.push(`${quota.length} quota-limited`);
+  if (hidden) parts.push(`${hidden} retired/unavailable hidden`);
+
+  return {
+    live,
+    quota,
+    retired,
+    unsupported,
+    checkedAt: new Date().toISOString(),
+    summary: {
+      total: candidates.length,
+      live: live.length,
+      quota: quota.length,
+      retired: retired.length,
+      unsupported: unsupported.length,
+      hidden,
+      text: parts.join(" · "),
+    },
+  };
+}
+
+/**
+ * Build compact per-model health lookup map for persistence inside vault entries.
+ */
+function buildHealthMap(health) {
+  const map = {};
+  if (!health) return map;
+  for (const list of [health.live, health.quota, health.retired, health.unsupported]) {
+    if (!Array.isArray(list)) continue;
+    for (const item of list) {
+      map[item.id] = {
+        status: item.status,
+        httpStatus: item.httpStatus ?? 0,
+        latencyMs: item.latencyMs ?? null,
+      };
+    }
+  }
+  return map;
+}
+
+/**
  * Dynamically query a provider's live `/models` endpoint using the visitor's key.
- * Zero hardcoded pretend lists — if listing fails, returns exact error + HTTP status.
+ * Default `probeHealth = false` preserves compatibility with unit tests that mock
+ * only `/models`; pass `probeHealth: true` (or use `refreshProviderModels`) for live probing.
  */
 export async function fetchProviderModels({
   providerId,
@@ -238,10 +634,48 @@ export async function fetchProviderModels({
   azureConfig = null,
   relayOrigin = "",
   includeNonChat = false,
+  probeHealth = false,
+  apiStyle = "",
+  batchSize = 6,
+  timeoutMs = 3500,
+  onProgress = null,
   fetchImpl = globalThis.fetch,
 }) {
   const spec = PROVIDER_CATALOG.find((p) => p.id === providerId);
   if (!spec) return { ok: false, status: 0, models: [], error: `Unknown provider: ${providerId}` };
+
+  const finalize = async (baseResult) => {
+    if (!probeHealth || !baseResult.ok) return baseResult;
+    const probeBase = providerId === "azure"
+      ? String(azureConfig?.endpoint || "").trim()
+      : providerId === "custom"
+        ? String(customBaseUrl || spec.router).trim().replace(/\/$/, "")
+        : providerId === "otari" && region === "eu"
+          ? spec.euRouter
+          : spec.router;
+    const health = await probeModelsHealth({
+      providerId,
+      baseUrl: probeBase,
+      apiKey,
+      apiStyle,
+      region,
+      azureDeployment: azureConfig?.deployment || "",
+      azureApiVersion: azureConfig?.apiVersion || "2024-10-21",
+      relayOrigin,
+      models: baseResult.models,
+      fetchImpl,
+      batchSize,
+      timeoutMs,
+      onProgress,
+    });
+    return {
+      ...baseResult,
+      models: health.live,
+      discoveredCount: baseResult.models.length,
+      health,
+      healthMap: buildHealthMap(health),
+    };
+  };
 
   // Azure deployments are explicitly defined by the user per resource.
   if (providerId === "azure") {
@@ -252,7 +686,7 @@ export async function fetchProviderModels({
       .map((s) => s.trim())
       .filter(Boolean)
       .map((id) => ({ id, label: id, providerId: "azure", contextLength: null, supportsTools: true }));
-    return { ok: true, status: 200, latencyMs: 0, models: list, source: "azure-deployments" };
+    return finalize({ ok: true, status: 200, latencyMs: 0, models: list, source: "azure-deployments" });
   }
 
   const started = performance.now();
@@ -323,7 +757,7 @@ export async function fetchProviderModels({
         status: res.status,
         latencyMs,
         models: [],
-        error: `HTTP ${res.status}: ${(res.txt || "Failed to list models").slice(0, 140)}`,
+        error: `HTTP ${res.status}: ${redactSecret(res.txt || "Failed to list models", key).slice(0, 140)}`,
       };
     }
 
@@ -331,7 +765,7 @@ export async function fetchProviderModels({
     if (!models.length) {
       return { ok: false, status: res.status, latencyMs, models: [], error: "Endpoint responded, but no chat-capable models were returned." };
     }
-    return { ok: true, status: res.status, latencyMs, models, source: url.split("?")[0] };
+    return finalize({ ok: true, status: res.status, latencyMs, models, source: url.split("?")[0] });
   } catch (err) {
     const latencyMs = Math.round(performance.now() - started);
     if (providerId === "openai" && key && relayOrigin) {
@@ -342,7 +776,7 @@ export async function fetchProviderModels({
         if (res.ok) {
           const models = normalizeDiscoveredModels("openai", res.json, { includeNonChat });
           if (models.length) {
-            return { ok: true, status: res.status, latencyMs: Math.round(performance.now() - started), models, source: "edge-relay" };
+            return finalize({ ok: true, status: res.status, latencyMs: Math.round(performance.now() - started), models, source: "edge-relay" });
           }
         }
       } catch {}
@@ -352,9 +786,19 @@ export async function fetchProviderModels({
       status: 0,
       latencyMs,
       models: [],
-      error: err.name === "AbortError" ? `Timed out after ${latencyMs}ms.` : `Network/CORS error: ${err.message}`,
+      error: err.name === "AbortError"
+        ? `Timed out after ${latencyMs}ms.`
+        : `Network/CORS error: ${redactSecret(err.message, key)}`,
     };
   }
+}
+
+/**
+ * Browser-facing model refresh wrapper that enables bounded parallel live probing
+ * by default (`probeHealth = true`) while allowing opt-out for `/models`-only checks.
+ */
+export async function refreshProviderModels(options = {}) {
+  return fetchProviderModels({ probeHealth: true, ...options });
 }
 
 /**
@@ -388,12 +832,12 @@ export async function pingChatCompletion({ router, model, apiKey = "", fetchImpl
     const latencyMs = Math.round(performance.now() - started);
     if (!resp.ok) {
       const txt = await resp.text().catch(() => "");
-      return { ok: false, status: resp.status, latencyMs, message: `HTTP ${resp.status} (${latencyMs}ms): ${txt.slice(0, 120)}` };
+      return { ok: false, status: resp.status, latencyMs, message: `HTTP ${resp.status} (${latencyMs}ms): ${redactSecret(txt, apiKey).slice(0, 120)}` };
     }
     return { ok: true, status: resp.status, latencyMs, message: `Chat ready · HTTP ${resp.status} · ${latencyMs}ms` };
   } catch (err) {
     const latencyMs = Math.round(performance.now() - started);
-    return { ok: false, status: 0, latencyMs, message: err.name === "AbortError" ? `Timed out after ${latencyMs}ms.` : err.message };
+    return { ok: false, status: 0, latencyMs, message: err.name === "AbortError" ? `Timed out after ${latencyMs}ms.` : redactSecret(err.message, apiKey) };
   } finally {
     clearTimeout(timer);
   }
@@ -425,6 +869,110 @@ export function saveProviderVault(vault, storage = globalThis.localStorage) {
   return vault;
 }
 
+/**
+ * Set or paste an API key into a vault object, auto-detecting region for Otari
+ * and immediately assigning a sensible default `selectedModel` when empty.
+ */
+export function setProviderApiKey(vault, providerId, apiKey, extra = {}) {
+  const target = vault || emptyVault();
+  target.entries = target.entries || {};
+  const key = String(apiKey || "").trim();
+  const det = detectProviderFromKey(key);
+  const pid = providerId || det?.providerId || "gemini";
+  const prev = target.entries[pid] || {
+    apiKey: "",
+    region: "us",
+    customBaseUrl: pid === "custom" ? "http://localhost:11434/v1" : "",
+    azureEndpoint: "",
+    azureDeployment: "",
+    azureApiVersion: "2024-10-21",
+    models: [],
+    selectedModel: "",
+    verified: false,
+    latencyMs: null,
+    health: null,
+    healthMap: null,
+    liveModels: null,
+    quotaModels: [],
+    retiredCount: 0,
+    unsupportedCount: 0,
+  };
+  const next = {
+    ...prev,
+    ...extra,
+    apiKey: key,
+    region: extra.region || (pid === "otari" && det?.providerId === "otari" ? det.region : prev.region || "us"),
+  };
+  if (!next.selectedModel) {
+    next.selectedModel = getDefaultModelForProvider(pid, next);
+  }
+  if (!Array.isArray(next.models)) next.models = [];
+  target.entries[pid] = next;
+  return { vault: target, providerId: pid, entry: next };
+}
+
+/**
+ * Sync a PKCE OAuth-connected provider key (Otari US/EU, OpenRouter, etc.) into the vault
+ * and optionally set it active right away.
+ */
+export function importOAuthProfile({
+  providerId = "",
+  apiKey = "",
+  baseUrl = "",
+  label = "",
+  models = null,
+  selectedModel = "",
+  region = "",
+  setActive = true,
+  vault = null,
+  storage = globalThis.localStorage,
+} = {}) {
+  const key = String(apiKey || "").trim();
+  if (!key) return null;
+
+  const det = detectProviderFromKey(key);
+  const inferred = providerId
+    || det?.providerId
+    || (/eu\.api\.otari\.ai/i.test(baseUrl) ? "otari" : /api\.otari\.ai/i.test(baseUrl) ? "otari" : /openrouter\.ai/i.test(baseUrl) ? "openrouter" : "custom");
+
+  const resolvedRegion = region
+    || (inferred === "otari" && (key.startsWith("otk_v1_eu_") || /eu\.api\.otari\.ai/i.test(baseUrl)) ? "eu" : "us");
+
+  const target = vault || loadProviderVault(storage);
+  const prev = target.entries?.[inferred] || {};
+  const normalizedModels = Array.isArray(models) && models.length
+    ? models.map((m) => toModelObject(inferred, m)).filter(Boolean)
+    : Array.isArray(prev.models) && prev.models.length
+      ? prev.models
+      : getDefaultModelsForProvider(inferred, { ...prev, azureDeployment: prev.azureDeployment || "" });
+
+  const resolvedModel = selectedModel || prev.selectedModel || normalizedModels[0]?.id || getDefaultModelForProvider(inferred, prev);
+  if (resolvedModel && !normalizedModels.some((m) => m.id === resolvedModel)) {
+    normalizedModels.unshift(toModelObject(inferred, resolvedModel));
+  }
+
+  const entry = {
+    ...prev,
+    apiKey: key,
+    region: resolvedRegion,
+    customBaseUrl: inferred === "custom" ? (baseUrl || prev.customBaseUrl || "http://localhost:11434/v1") : (prev.customBaseUrl || ""),
+    models: normalizedModels,
+    selectedModel: resolvedModel,
+    oauthConnected: true,
+    oauthLabel: label || prev.oauthLabel || "",
+    connectedAt: new Date().toISOString(),
+  };
+
+  target.entries[inferred] = entry;
+  if (setActive) {
+    target.mode = "manual";
+    target.activeProviderId = inferred;
+    target.activeModelId = resolvedModel;
+  }
+  saveProviderVault(target, storage);
+  return { vault: target, providerId: inferred, entry, active: getActiveSelection(target) };
+}
+
 export function resolveEntryRouter(providerId, entry = {}) {
   const spec = PROVIDER_CATALOG.find((p) => p.id === providerId);
   if (!spec) return "";
@@ -440,9 +988,38 @@ export function resolveEntryRouter(providerId, entry = {}) {
   return spec.router;
 }
 
+function getSelectableModelsForEntry(spec, entry) {
+  const healthMap = entry.healthMap && typeof entry.healthMap === "object" ? entry.healthMap : null;
+
+  // Once probed, restrict composer options strictly to verified `live` models
+  // (plus any unprobed custom model ID not flagged as quota/retired/unsupported).
+  if (healthMap && Array.isArray(entry.liveModels)) {
+    const live = entry.liveModels.map((m) => ({
+      ...m,
+      latencyMs: m.latencyMs ?? healthMap[m.id]?.latencyMs ?? null,
+    }));
+    const custom = entry.selectedModel && !healthMap[entry.selectedModel] && !live.some((m) => m.id === entry.selectedModel)
+      ? [{ id: entry.selectedModel, label: entry.selectedModel.replace(/^models\//, ""), providerId: spec.id }]
+      : [];
+    return [...custom, ...live];
+  }
+
+  if (Array.isArray(entry.models) && entry.models.length) {
+    return healthMap
+      ? entry.models.filter((m) => !NON_LIVE_STATUSES.has(healthMap[m.id]?.status))
+      : entry.models;
+  }
+  if (entry.selectedModel) {
+    if (healthMap && NON_LIVE_STATUSES.has(healthMap[entry.selectedModel]?.status)) return [];
+    return [{ id: entry.selectedModel, label: entry.selectedModel.replace(/^models\//, ""), providerId: spec.id }];
+  }
+  return getDefaultModelsForProvider(spec.id, entry);
+}
+
 /**
- * List every configured provider entry with its live fetched models for the
- * VS Code Copilot-style composer dropdown.
+ * List every configured provider entry with its selectable models for the
+ * VS Code Copilot-style composer dropdown. Excludes quota-limited (`429`),
+ * retired (`404`), and unsupported models once a health probe has run.
  */
 export function listReadyOptions(vault) {
   const groups = [];
@@ -451,11 +1028,7 @@ export function listReadyOptions(vault) {
     if (!entry) continue;
     const hasAccess = !spec.keyRequired || Boolean(String(entry.apiKey || "").trim());
     if (!hasAccess) continue;
-    const models = Array.isArray(entry.models) && entry.models.length
-      ? entry.models
-      : entry.selectedModel
-        ? [{ id: entry.selectedModel, label: entry.selectedModel.replace(/^models\//, ""), providerId: spec.id }]
-        : [];
+    const models = getSelectableModelsForEntry(spec, entry);
     if (!models.length) continue;
     groups.push({
       providerId: spec.id,
@@ -464,7 +1037,10 @@ export function listReadyOptions(vault) {
       region: entry.region || "us",
       models,
       verified: Boolean(entry.verified),
-      latencyMs: entry.latencyMs || null,
+      latencyMs: entry.latencyMs || models[0]?.latencyMs || null,
+      retiredCount: entry.retiredCount || 0,
+      unsupportedCount: entry.unsupportedCount || 0,
+      quotaCount: Array.isArray(entry.quotaModels) ? entry.quotaModels.length : 0,
     });
   }
   return groups;
@@ -487,7 +1063,9 @@ export function selectBestAutoRoute(vault, taskHint = "") {
       if (g.providerId === "openai") score += heavy ? 13 : 8;
       if (heavy && /(pro|sonnet|opus|gpt-5|gpt-4\.1|gpt-4o|o4|reason)/i.test(m.id)) score += 18;
       if (!heavy && /(flash|mini|haiku|fast)/i.test(m.id)) score += 16;
-      if (g.latencyMs && g.latencyMs < 1200) score += 6;
+      const ms = m.latencyMs ?? g.latencyMs;
+      if (ms && ms < 1200) score += 6;
+      else if (ms && ms < 2000) score += 3;
       scored.push({ providerId: g.providerId, modelId: m.id, label: g.shortLabel, score });
     }
   }
@@ -513,19 +1091,27 @@ export function getActiveSelection(vault, taskHint = "") {
   const entry = vault.entries?.[vault.activeProviderId];
   const spec = PROVIDER_CATALOG.find((p) => p.id === vault.activeProviderId) || PROVIDER_CATALOG[0];
   if (entry && (!spec.keyRequired || entry.apiKey)) {
-    const modelId = vault.activeModelId || entry.selectedModel || entry.models?.[0]?.id || "";
-    try {
-      return {
-        mode: "manual",
-        providerId: spec.id,
-        providerLabel: spec.shortLabel,
-        modelId,
-        apiKey: entry.apiKey || "",
-        router: resolveEntryRouter(spec.id, { ...entry, selectedModel: modelId }),
-      };
-    } catch {}
+    const selectable = getSelectableModelsForEntry(spec, entry);
+    const healthMap = entry.healthMap && typeof entry.healthMap === "object" ? entry.healthMap : null;
+    const candidate = vault.activeModelId || entry.selectedModel || "";
+    const candidateBlocked = Boolean(candidate && healthMap && NON_LIVE_STATUSES.has(healthMap[candidate]?.status));
+    const modelId = (!candidateBlocked && candidate)
+      || selectable[0]?.id
+      || (!healthMap ? getDefaultModelForProvider(spec.id, entry) : "");
+    if (modelId) {
+      try {
+        return {
+          mode: "manual",
+          providerId: spec.id,
+          providerLabel: spec.shortLabel,
+          modelId,
+          apiKey: entry.apiKey || "",
+          router: resolveEntryRouter(spec.id, { ...entry, selectedModel: modelId }),
+        };
+      } catch {}
+    }
   }
-  // Fallback to first ready configured provider if active was cleared.
+  // Fallback to first ready configured provider if active was cleared or had no live models.
   const first = listReadyOptions(vault)[0];
   if (first) {
     const e = vault.entries[first.providerId];

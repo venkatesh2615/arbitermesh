@@ -1,4 +1,5 @@
 import { App } from "./app.js";
+import { COURSES } from "./desk-engine.js";
 import { verifyProvenanceReceipt } from "./vendor/arbiter-kit/provenance-receipt.mjs";
 
 /**
@@ -71,7 +72,7 @@ export function registerActions(actions) {
       properties: {
         trackId: {
           type: "string",
-          enum: ["sf-multiagent-pro", "sf-mcp-protocol-lab", "sf-trust-provenance-kit"],
+          enum: COURSES.map((c) => c.id),
           description: "Target training/sandbox track id.",
         },
         seats: { type: "integer", minimum: 1, maximum: 25, description: "Requested seat count." },

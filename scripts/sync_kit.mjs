@@ -17,11 +17,22 @@ const bundles = [
     ],
   },
   {
+    src: path.join(root, "packages", "catalog-kit"),
+    sub: "catalog-kit",
+    files: [
+      "index.mjs",
+      "courses.mjs",
+      "pricing.mjs",
+      "query.mjs",
+    ],
+  },
+  {
     src: path.join(root, "packages", "ag-ui-kit"),
     sub: "ag-ui-kit",
     files: [
       "index.mjs",
       "ag-ui-adapter.mjs",
+      "thread-store.mjs",
       "markdown-stream.mjs",
       "provider-vault.mjs",
       "neural-orb.mjs",

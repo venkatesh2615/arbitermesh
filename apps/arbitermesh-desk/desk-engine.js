@@ -1,7 +1,6 @@
 import {
   DEFAULT_WEIGHTS_BPS,
   arbitrateBundle,
-  formatUsd,
 } from "./vendor/arbiter-kit/nash-arbiter.mjs";
 import {
   detectInjectionTraps,
@@ -14,83 +13,33 @@ import {
   sha256Hex,
   verifyProvenanceReceipt,
 } from "./vendor/arbiter-kit/provenance-receipt.mjs";
+import {
+  ACADEMY_ORIGIN_PROD,
+  COURSES,
+  COURSE_GROUPS,
+  DIFFICULTY_LEVELS,
+  OPEN_LICENSES,
+  TRACKS,
+  buildPeerOffers,
+  computeDeterministicQuote,
+  formatUsd,
+  queryCourses,
+} from "./vendor/catalog-kit/index.mjs";
 
-export const SKILLFORGE_PROD_ORIGIN = "https://skillforge-academy.pages.dev";
+export const SKILLFORGE_PROD_ORIGIN = ACADEMY_ORIGIN_PROD;
 
-export const CATALOG_COURSES = Object.freeze([
-  {
-    id: "sf-multiagent-pro",
-    title: "Neuro SAN & Multi-Agent Systems Bootcamp",
-    category: "Cohort + Cloud Sandbox",
-    group: "Multi-Agent",
-    excerpt: "Design flat front-man hierarchies, HOCON agent graphs, sly_data isolation boundaries, and deterministic coded tools.",
-    image: "./assets/courses/01-multiagent-systems.jpg",
-    ask: 180000, floor: 126000, days: 5, seatsAvailable: 14, license: "Apache-2.0",
-  },
-  {
-    id: "sf-mcp-protocol-lab",
-    title: "Streamable HTTP MCP & WebMCP Production Lab",
-    category: "Hands-On Lab + Sandbox",
-    group: "Protocols & MCP",
-    excerpt: "Ship CORS-hardened MCP 2025-06-18 servers, SSE progress streams, and progressive WebMCP browser tool bindings.",
-    image: "./assets/courses/02-mcp-protocol-lab.jpg",
-    ask: 145000, floor: 98000, days: 3, seatsAvailable: 22, license: "CC-BY-4.0",
-  },
-  {
-    id: "sf-trust-provenance-kit",
-    title: "AI Commons Provenance & Cryptographic Receipts",
-    category: "Workshop + Reference Kit",
-    group: "Trust & Security",
-    excerpt: "Anchor every agent answer and source origin with ECDSA P-256 signatures, SHA-256 hash chains, and tamper detection.",
-    image: "./assets/courses/03-trust-provenance.jpg",
-    ask: 115000, floor: 79000, days: 2, seatsAvailable: 30, license: "MIT",
-  },
-  {
-    id: "sf-gemini-agent-studio",
-    title: "Google Gemini Multimodal Tool & Agent Studio",
-    category: "Studio Track + Lab",
-    group: "Multi-Agent",
-    excerpt: "Build fast browser-direct tool-calling agents on Gemini AI Studio keys with dynamic model discovery and streaming.",
-    image: "./assets/courses/04-gemini-agent-studio.jpg",
-    ask: 135000, floor: 94000, days: 3, seatsAvailable: 18, license: "Apache-2.0",
-  },
-  {
-    id: "sf-agui-design-systems",
-    title: "AG-UI, A2UI & Generative Interface Engineering",
-    category: "Cohort + UI Kit",
-    group: "UI & AG-UI",
-    excerpt: "Replace plain text boxes with 31-event AG-UI streams, auto-closing Markdown bubbles, reasoning accordions, and HITL gates.",
-    image: "./assets/courses/05-agui-design-systems.jpg",
-    ask: 155000, floor: 108000, days: 4, seatsAvailable: 16, license: "MIT",
-  },
-  {
-    id: "sf-ai-evals-observability",
-    title: "Agent Observability, TraceBus & Eval Harnesses",
-    category: "Hands-On Lab",
-    group: "Trust & Security",
-    excerpt: "Instrument every model hop, peer call, and latency spike with HAR-for-Agents traces and zero-key regression evals.",
-    image: "./assets/courses/06-ai-evals-observability.jpg",
-    ask: 125000, floor: 86000, days: 2, seatsAvailable: 25, license: "Apache-2.0",
-  },
-  {
-    id: "sf-enterprise-security",
-    title: "Prompt-Injection Defense & Zero-Leak sly_data",
-    category: "Security Intensive",
-    group: "Trust & Security",
-    excerpt: "Harden cross-origin agent bridges against indirect prompt injection, BiDi smuggling, SSRF, and secret exfiltration.",
-    image: "./assets/courses/07-enterprise-security.jpg",
-    ask: 160000, floor: 112000, days: 4, seatsAvailable: 12, license: "CC-BY-4.0",
-  },
-  {
-    id: "sf-agentic-commerce",
-    title: "Deterministic Arbitration & Agentic Deal Markets",
-    category: "Executive Cohort",
-    group: "Protocols & MCP",
-    excerpt: "Implement multi-condition Nash bargaining, Pareto frontier ranking, anti-oracle guards, and optimistic settlement locks.",
-    image: "./assets/courses/08-agentic-commerce.jpg",
-    ask: 170000, floor: 119000, days: 5, seatsAvailable: 15, license: "MIT",
-  },
-]);
+// Expose legacy `ask`, `floor`, and `days` aliases alongside v5 catalog fields
+// so existing Desk views keep reading unchanged properties.
+export const CATALOG_COURSES = Object.freeze(
+  COURSES.map((course) =>
+    Object.freeze({
+      ...course,
+      ask: course.askCents,
+      floor: course.floorCents,
+      days: course.deliveryDays,
+    })
+  )
+);
 
 export const PRESET_SCENARIOS = Object.freeze([
   {
@@ -145,64 +94,18 @@ export const PRESET_SCENARIOS = Object.freeze([
 
 /**
  * Build deterministic candidate vendor offers for the active mandate.
- * SkillForge Academy's offer uses the exact published volume/sandbox rules,
- * alongside two independent baseline catalog peers for multi-vendor Pareto comparison.
- *
- * :param mandate: `{ trackId, seats, includeSandboxAddon, skillforgeLiveQuote }`.
- * :return: Array of candidate vendor offers in integer cents.
+ * Delegates pricing and peer generation directly to catalog-kit.
  */
 export function buildCandidateOffers(mandate) {
-  const seats = Math.max(1, Math.min(25, Math.trunc(Number(mandate.seats || 1))));
-  const addon = Boolean(mandate.includeSandboxAddon);
-  const trackId = mandate.trackId || "sf-multiagent-pro";
-
-  const sf = CATALOG_COURSES.find((c) => c.id === trackId) || CATALOG_COURSES[0];
-  const discountBps = seats >= 5 ? 1000 : seats >= 3 ? 500 : 0;
-  const addonCents = addon ? 15000 : 0;
-  const sfAsk = Math.round(((sf.ask + addonCents) * seats * (10000 - discountBps)) / 10000);
-  const sfFloor = (sf.floor + Math.round(addonCents * 0.7)) * seats;
-
-  const live = mandate.skillforgeLiveQuote;
-  const skillforgeOffer = {
-    id: `skillforge_${trackId}`,
-    vendor: "SkillForge Academy (Origin 2)",
-    trackId,
-    title: live?.title || sf.title,
-    askCents: live?.askCents || sfAsk,
-    floorCents: live?.floorCents || sfFloor,
-    deliveryDays: live?.deliveryDays || sf.days,
-    license: live?.license || sf.license,
-    origin: mandate.skillforgeOrigin || SKILLFORGE_PROD_ORIGIN,
-    sourceKind: live ? "live-mcp-or-bridge" : "published-catalog",
-  };
-
-  const cloudBenchOffer = {
-    id: `cloudbench_${trackId}`,
-    vendor: "CloudBench Guild",
-    trackId,
-    title: `${sf.title} + Managed Cluster`,
-    askCents: Math.round(sfAsk * 1.12),
-    floorCents: Math.round(sfFloor * 1.09),
-    deliveryDays: Math.max(1, sf.days - 1),
-    license: "Proprietary-Attributed",
-    origin: "https://cloudbench.example",
-    sourceKind: "reference-benchmark",
-  };
-
-  const openScholarsOffer = {
-    id: `openscholars_${trackId}`,
-    vendor: "OpenScholars Commons",
-    trackId,
-    title: `${sf.title} (Self-Paced Open Pack)`,
-    askCents: Math.round(sfAsk * 0.94),
-    floorCents: Math.round(sfFloor * 0.92),
-    deliveryDays: sf.days + 6,
-    license: "CC-BY-4.0",
-    origin: "https://openscholars.example",
-    sourceKind: "reference-benchmark",
-  };
-
-  return [skillforgeOffer, cloudBenchOffer, openScholarsOffer];
+  const trackId = mandate?.trackId || "sf-multiagent-pro";
+  const course = COURSES.find((c) => c.id === trackId) || COURSES[0];
+  return buildPeerOffers(
+    course,
+    mandate?.seats,
+    Boolean(mandate?.includeSandboxAddon),
+    mandate?.skillforgeLiveQuote || null,
+    mandate?.skillforgeOrigin || SKILLFORGE_PROD_ORIGIN
+  );
 }
 
 /**
@@ -239,9 +142,6 @@ export class DeskEngine {
 
   /**
    * Run deterministic multi-condition Nash arbitration on current mandate and vault.
-   *
-   * :param customVault: Optional sealed `sly_data` overrides.
-   * :return: Arbitration result without leaking `buyerCeilingCents`.
    */
   recompute(customVault = null) {
     const vault = customVault ? { ...this.privateVault, ...customVault } : this.privateVault;
@@ -283,7 +183,12 @@ export class DeskEngine {
    * Stage a candidate offer and/or update mandate weights/constraints on the page.
    */
   stageShortlist({ offerId, maxDeliveryDays, requireOpenLicense, seats, trackId, includeSandboxAddon } = {}) {
-    if (trackId !== undefined) this.mandate.trackId = trackId;
+    if (trackId !== undefined) {
+      if (!COURSES.some((c) => c.id === trackId)) {
+        return { ok: false, reason: `Unknown track "${trackId}".`, field: "trackId" };
+      }
+      this.mandate.trackId = trackId;
+    }
     if (seats !== undefined) {
       const s = Number(seats);
       if (!Number.isInteger(s) || s < 1 || s > 25) {
@@ -523,4 +428,17 @@ export class DeskEngine {
   }
 }
 
-export { DEFAULT_WEIGHTS_BPS, detectInjectionTraps, formatUsd, verifyProvenanceReceipt };
+export {
+  COURSES,
+  COURSE_GROUPS,
+  DEFAULT_WEIGHTS_BPS,
+  DIFFICULTY_LEVELS,
+  OPEN_LICENSES,
+  TRACKS,
+  buildPeerOffers,
+  computeDeterministicQuote,
+  detectInjectionTraps,
+  formatUsd,
+  queryCourses,
+  verifyProvenanceReceipt,
+};

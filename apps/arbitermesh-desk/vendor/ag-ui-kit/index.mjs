@@ -4,3 +4,4 @@ export * from "./provider-vault.mjs";
 export * from "./neural-orb.mjs";
 export * from "./ag-ui-renderer.mjs";
 export * from "./vault-modal.mjs";
+export * from "./thread-store.mjs";
