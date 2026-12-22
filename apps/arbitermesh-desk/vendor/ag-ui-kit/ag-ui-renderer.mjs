@@ -1011,9 +1011,10 @@ export class AgUiThreadView {
     }
 
     if (ev.type === AG_UI_EVENTS.SUBAGENT_STARTED) {
-      const key = `sub:${ev.subagentRunId || ev.stepName || "agent"}`;
-      this._upsertProgressRow(key, {
-        label: ev.metadata?.role || humanizeStepName(ev.stepName || "Subagent"),
+      const label = ev.metadata?.role || humanizeStepName(ev.stepName || "Subagent");
+      const normKey = `agent:${String(ev.stepName || label).toLowerCase().replace(/[^a-z0-9]+/g, "_")}`;
+      this._upsertProgressRow(normKey, {
+        label,
         icon: ev.metadata?.icon || "",
         status: "running",
       });
@@ -1021,9 +1022,10 @@ export class AgUiThreadView {
     }
 
     if (ev.type === AG_UI_EVENTS.SUBAGENT_FINISHED) {
-      const key = `sub:${ev.subagentRunId || ev.stepName || "agent"}`;
-      this._upsertProgressRow(key, {
-        label: ev.metadata?.role || humanizeStepName(ev.stepName || "Subagent"),
+      const label = ev.metadata?.role || humanizeStepName(ev.stepName || "Subagent");
+      const normKey = `agent:${String(ev.stepName || label).toLowerCase().replace(/[^a-z0-9]+/g, "_")}`;
+      this._upsertProgressRow(normKey, {
+        label,
         icon: ev.metadata?.icon || "",
         status: ev.metadata?.status === "error" ? "error" : "done",
         durationMs: ev.metadata?.durationMs ?? null,
@@ -1055,9 +1057,10 @@ export class AgUiThreadView {
     if (ev.type === AG_UI_EVENTS.RUN_ERROR || ev.type === AG_UI_EVENTS.SUBAGENT_ERROR) {
       this._removeSkeleton();
       if (ev.type === AG_UI_EVENTS.SUBAGENT_ERROR) {
-        const key = `sub:${ev.subagentRunId || ev.stepName || "agent"}`;
-        this._upsertProgressRow(key, {
-          label: ev.metadata?.role || humanizeStepName(ev.stepName || "Subagent"),
+        const label = ev.metadata?.role || humanizeStepName(ev.stepName || "Subagent");
+        const normKey = `agent:${String(ev.stepName || label).toLowerCase().replace(/[^a-z0-9]+/g, "_")}`;
+        this._upsertProgressRow(normKey, {
+          label,
           icon: ev.metadata?.icon || "",
           status: "error",
           durationMs: ev.metadata?.durationMs ?? null,
@@ -1150,17 +1153,23 @@ export class AgUiThreadView {
     if (ev.type === AG_UI_EVENTS.TOOL_CALL_START) {
       this.onWelcomeToggle(false);
       this.onOrbState("tool");
-      this._upsertProgressRow(`tool:${ev.toolCallId || ev.toolCallName}`, {
-        label: humanizeStepName(ev.toolCallName || "tool"),
-        icon: ev.metadata?.icon || "",
-        status: "running",
-      });
+      const tName = String(ev.toolCallName || "tool");
+      const normName = tName.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+      const isAgentDelegation = this._activeTree?.rows?.has(`agent:${normName}`)
+        || /^(catalog_scout|terms_auditor|settlement_clerk|seat_registrar|skillforge_academy|arbitermesh_desk)$/.test(normName);
+      if (!isAgentDelegation) {
+        this._upsertProgressRow(`tool:${ev.toolCallId || tName}`, {
+          label: humanizeStepName(tName),
+          icon: ev.metadata?.icon || "",
+          status: "running",
+        });
+      }
       const card = document.createElement("details");
       card.className = "agui-tool-card running";
       card.innerHTML = `
         <summary>
           <span class="agui-tool-spin" aria-hidden="true"></span>
-          <span class="agui-tool-name">${escapeHtml(ev.toolCallName || "tool")}</span>
+          <span class="agui-tool-name">${escapeHtml(tName)}</span>
           <span class="agui-tool-status">Running…</span>
         </summary>
         <div class="agui-tool-body">
@@ -1169,7 +1178,7 @@ export class AgUiThreadView {
         </div>
       `;
       this.container.appendChild(card);
-      this.tools.set(ev.toolCallId, { card, args: "", name: ev.toolCallName || "tool" });
+      this.tools.set(ev.toolCallId, { card, args: "", name: tName, isAgentDelegation });
       this._scrollBottom();
       return;
     }
@@ -1195,11 +1204,13 @@ export class AgUiThreadView {
         const resEl = t.card.querySelector(".agui-tool-res");
         if (resEl) resEl.textContent = String(ev.content || "ok");
       }
-      this._upsertProgressRow(`tool:${ev.toolCallId || ev.toolCallName || t?.name}`, {
-        label: humanizeStepName(ev.toolCallName || t?.name || "tool"),
-        status: isErr ? "error" : "done",
-        durationMs: ev.metadata?.durationMs ?? null,
-      });
+      if (!t?.isAgentDelegation) {
+        this._upsertProgressRow(`tool:${ev.toolCallId || ev.toolCallName || t?.name}`, {
+          label: humanizeStepName(ev.toolCallName || t?.name || "tool"),
+          status: isErr ? "error" : "done",
+          durationMs: ev.metadata?.durationMs ?? null,
+        });
+      }
       this.onOrbState("thinking");
       return;
     }
@@ -1486,8 +1497,10 @@ export function mountLiveFlowStrip(container, eventBus) {
       renderSteps();
     } else if (ev.type === AG_UI_EVENTS.TOOL_CALL_START) {
       const active = [...steps.values()].reverse().find((s) => s.status === "running");
-      if (active && ev.toolCallName && !active.tools.includes(ev.toolCallName)) {
-        active.tools.push(ev.toolCallName.replace(/^website_/, ""));
+      const rawName = String(ev.toolCallName || "").replace(/^website_/, "");
+      const isSubagentCall = /^(catalog_scout|terms_auditor|settlement_clerk|seat_registrar|skillforge_academy|arbitermesh_desk)$/.test(rawName) || steps.has(rawName);
+      if (active && rawName && !isSubagentCall && !active.tools.includes(rawName)) {
+        active.tools.push(rawName);
         renderSteps();
       }
     }

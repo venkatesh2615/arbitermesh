@@ -109,6 +109,53 @@ export class AssistantMount {
   static activeStream = null;
   static activeBusy = false;
   static turnEpoch = 0;
+  static pendingVaultOpen = false;
+  static _chromeBound = false;
+
+  static bindChromeOnce() {
+    if (AssistantMount._chromeBound) return;
+    AssistantMount._chromeBound = true;
+    AssistantMount.bindComposer();
+    AssistantMount.bindThreadChrome();
+    AssistantMount.bindModeToggle();
+  }
+
+  static attachTransientRetryButton(cardEl, { errorMsg, activeSelection, prompt, coursePreview, interaction }) {
+    if (!cardEl || !/503|429|high demand|quota|rate limit|overloaded|unavailable/i.test(String(errorMsg || ""))) {
+      return;
+    }
+    const groups = listReadyOptions(loadProviderVault());
+    const candidates = [];
+    for (const g of groups) {
+      for (const m of g.models) {
+        if (activeSelection && g.providerId === activeSelection.providerId && m.id === activeSelection.modelId) {
+          continue;
+        }
+        candidates.push({ providerId: g.providerId, modelId: m.id, label: m.label || m.id.replace(/^models\//, "") });
+      }
+    }
+    const alt = candidates[0];
+    if (!alt) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-secondary btn-xs";
+    btn.style.marginTop = "8px";
+    btn.textContent = `Switch to ${alt.label} & Retry`;
+    btn.addEventListener("click", () => {
+      btn.disabled = true;
+      AssistantMount.vaultModal?.setSelection({ mode: "manual", providerId: alt.providerId, modelId: alt.modelId });
+      AssistantMount.syncModelUi();
+      void AssistantMount.dispatchPrompt(prompt, coursePreview, interaction);
+    });
+    cardEl.appendChild(btn);
+  }
+
+  static isPanelVisible() {
+    const panel = document.querySelector("#ai-panel");
+    if (!panel) return false;
+    if (document.body?.classList?.contains?.("ai-collapsed")) return false;
+    return typeof window === "undefined" || window.innerWidth > 1080 || Boolean(panel.classList?.contains?.("mobile-open"));
+  }
 
   static async start() {
     if (typeof window === "undefined" || !globalThis.location?.origin) return null;
@@ -206,6 +253,40 @@ export class AssistantMount {
 
       const savedProfile = getSelectedByokProfile();
       const tabSetup = loadTabByokSetup(savedProfile);
+
+      // Mount vault before engine.loadTop() so API Key opens instantly without waiting on network JSON.
+      const vaultModal = mountVaultModal({
+        getEngine: () => AssistantMount.engine,
+        relayOrigin: location.origin,
+        otariConnect: OtariConnect,
+        openrouterConnect: OpenRouterConnect,
+        byok: { loadByokStore, getSelectedByokProfile, saveTabByokSetup },
+        siteName: "ArbiterMesh Desk",
+        onRuntimeSync: ({ key, router, model, label }) => {
+          AssistantMount.syncEngineLlm({ apiKey: key, router, modelId: model });
+          if (status && !AssistantMount.activeBusy) {
+            status.textContent = `${label} · ${model.replace(/^models\//, "")}`;
+          }
+          AssistantMount.syncModelUi();
+        },
+        onVaultChange: () => AssistantMount.syncModelUi(),
+        onNotify: (msg) => App.page?.notify(msg),
+      });
+      AssistantMount.vaultModal = vaultModal;
+      if (App.page) App.page.vaultModal = vaultModal;
+
+      if (connect?.status === "connected") {
+        vaultModal.syncFromByok({ setActive: true });
+      }
+      const restored = vaultModal.syncSelection();
+      AssistantMount.bindChromeOnce();
+      AssistantMount.syncModelUi();
+      AssistantMount.hydrateActiveThread();
+      if (AssistantMount.pendingVaultOpen) {
+        AssistantMount.pendingVaultOpen = false;
+        vaultModal.open();
+      }
+
       const trace = new TraceBus();
       const engine = new Engine({
         originUrl: siteBase,
@@ -230,40 +311,13 @@ export class AssistantMount {
         App.page.attachTraceBus(trace);
       }
 
-      const vaultModal = mountVaultModal({
-        getEngine: () => AssistantMount.engine,
-        relayOrigin: location.origin,
-        otariConnect: OtariConnect,
-        openrouterConnect: OpenRouterConnect,
-        byok: { loadByokStore, getSelectedByokProfile, saveTabByokSetup },
-        siteName: "ArbiterMesh Desk",
-        onRuntimeSync: ({ key, router, model, label }) => {
-          AssistantMount.syncEngineLlm({ apiKey: key, router, modelId: model });
-          if (status && !AssistantMount.activeBusy) {
-            status.textContent = `${label} · ${model.replace(/^models\//, "")}`;
-          }
-          AssistantMount.syncModelUi();
-        },
-        onVaultChange: () => AssistantMount.syncModelUi(),
-        onNotify: (msg) => App.page?.notify(msg),
-      });
-      AssistantMount.vaultModal = vaultModal;
-      if (App.page) App.page.vaultModal = vaultModal;
-
-      if (connect?.status === "connected") {
-        vaultModal.syncFromByok({ setActive: true });
-      }
-
-      const restored = vaultModal.syncSelection();
-      AssistantMount.bindComposer();
-      AssistantMount.bindThreadChrome();
-      AssistantMount.bindModeToggle();
-      AssistantMount.syncModelUi();
+      const finalActive = vaultModal.syncSelection() || restored;
       AssistantMount.hydrateActiveThread();
+      AssistantMount.syncModelUi();
 
       if (status) {
-        status.textContent = restored
-          ? `${restored.providerLabel} · ${restored.modelId.replace(/^models\//, "")}`
+        status.textContent = finalActive
+          ? `${finalActive.providerLabel} · ${finalActive.modelId.replace(/^models\//, "")}`
           : "Add API key to chat live";
       }
 
@@ -271,9 +325,7 @@ export class AssistantMount {
     } catch (err) {
       if (status) status.textContent = "Deal math active · AI offline";
       console.error("ArbiterMesh headless assistant boot failed", err);
-      AssistantMount.bindComposer();
-      AssistantMount.bindThreadChrome();
-      AssistantMount.bindModeToggle();
+      AssistantMount.bindChromeOnce();
       AssistantMount.hydrateActiveThread();
       return null;
     }
@@ -409,7 +461,13 @@ export class AssistantMount {
       toggleBtn?.setAttribute("aria-expanded", "false");
       fabBtn?.setAttribute("aria-expanded", "false");
     });
-    keysBtn?.addEventListener("click", () => AssistantMount.vaultModal?.open());
+    keysBtn?.addEventListener("click", () => {
+      if (AssistantMount.vaultModal) {
+        AssistantMount.vaultModal.open();
+      } else {
+        AssistantMount.pendingVaultOpen = true;
+      }
+    });
   }
 
   static bindModeToggle() {
@@ -667,13 +725,24 @@ export class AssistantMount {
     if (failedErr) {
       const msg = String(failedErr.message || failedErr);
       const alreadyRendered = aguiBus?.events?.slice(-6)?.some((e) => e.type === "RUN_ERROR");
+      let errCard = null;
       if (!alreadyRendered) {
-        AssistantMount.threadView?.appendAssistantCard({
+        errCard = AssistantMount.threadView?.appendAssistantCard({
           title: "Turn Failed",
           tone: "error",
           html: `<p class="agui-err-text">${escapeHtml(msg)}</p>`,
         });
+      } else {
+        const cards = document.querySelectorAll("#agui-thread .agui-card-error");
+        errCard = cards.length ? cards[cards.length - 1] : null;
       }
+      AssistantMount.attachTransientRetryButton(errCard, {
+        errorMsg: msg,
+        activeSelection: active,
+        prompt,
+        coursePreview,
+        interaction,
+      });
       if (status) status.textContent = "Error — try again";
       return;
     }
@@ -926,8 +995,7 @@ export class AssistantMount {
     }
 
     const reqPreview = String(info?.requestText || "").slice(0, 220);
-    const dealsVisible = !document.querySelector("#view-deals")?.classList.contains("view-hidden");
-    if (AssistantMount.threadView && dealsVisible) {
+    if (AssistantMount.threadView && AssistantMount.isPanelVisible()) {
       const rows = [
         ["Partner Origin", info?.peerOrigin || "unknown"],
         ["Est. Usage", estDisplay],
@@ -992,8 +1060,7 @@ export class AssistantMount {
     if (own && Object.hasOwn(AssistantMount.DIALOGS, items[0].action)) {
       const content = AssistantMount.dialogContent(items[0]);
       if (content.refusal) throw new Error(content.refusal);
-      const dealsVisible = !document.querySelector("#view-deals")?.classList.contains("view-hidden");
-      if (AssistantMount.threadView && dealsVisible) {
+      if (AssistantMount.threadView && AssistantMount.isPanelVisible()) {
         return AssistantMount.threadView.appendHitlGate({
           title: content.copy.title,
           subtitle: content.copy.sentence,

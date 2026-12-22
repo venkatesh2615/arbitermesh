@@ -147,99 +147,9 @@
         </div>
       </section>
     </div>
-
-    <div id="ai-backdrop" class="ai-backdrop" hidden></div>
-
-    <!-- Right Pinned Full-Height Deal Copilot Panel -->
-    <aside id="ai-panel" class="ai-panel" aria-label="AI Deal Assistant">
-      <div id="drop-overlay" class="drop-overlay" hidden>
-        <div>
-          <strong>Drop course to negotiate deal</strong>
-          <span class="small">AI agents will compare offers, check live pricing &amp; honor your private budget.</span>
-        </div>
-      </div>
-
-      <!-- Single Sleek 46px Docked Header: Orb + Thread History + Mode + API Key + New Chat + Close -->
-      <div class="ai-panel-head">
-        <div class="ai-thread-anchor ai-head-left">
-          <canvas id="ai-orb" aria-hidden="true"></canvas>
-          <button type="button" id="thread-history-btn" class="ai-thread-picker-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="thread-history-popover" title="Switch or manage chat history">
-            <span id="active-thread-title" class="ai-thread-title-label">New deal chat</span>
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-          </button>
-          <span id="assistant-status" class="sr-only" role="status" aria-live="polite">Ready</span>
-          <div id="thread-history-popover" class="ai-floating-popover ai-thread-pop-pos" hidden></div>
-        </div>
-        <div class="ai-head-controls">
-          <div class="mode-toggle" role="group" aria-label="Agent autonomy mode">
-            <button type="button" id="mode-assisted" class="active" title="Asks before cross-origin partner calls and irreversible commits">Ask</button>
-            <button type="button" id="mode-auto" title="Auto-runs read-only partner scouting; still requires confirmation to commit">Auto</button>
-          </div>
-          <button type="button" id="topbar-keys-btn" class="ai-keys-pill" aria-label="API Key Settings" aria-haspopup="dialog" aria-controls="provider-vault-dialog" title="API Keys & Live Models">
-            <span id="top-keys-dot" class="agui-dot amber" aria-hidden="true"></span>
-            <span id="top-keys-label">API Key</span>
-          </button>
-          <button type="button" id="new-chat-header-btn" class="icon-btn ai-head-icon" title="New chat (archives current)" aria-label="New chat">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-          </button>
-          <button type="button" id="ai-close-btn" class="icon-btn ai-head-icon" aria-label="Hide AI panel">✕</button>
-        </div>
-      </div>
-
-      <!-- Live Event-Driven Multi-Agent Flow Strip (hidden when idle!) -->
-      <div id="live-flow-strip" class="live-flow-strip" aria-live="polite" hidden></div>
-
-      <!-- Scrollable Conversation Viewport -->
-      <div class="ai-scroll-body">
-        <div id="ai-welcome" class="ai-welcome">
-          <h2>Drag any course here — or ask</h2>
-          <p>Compare peer offers, stream live negotiation math, and keep your max budget local inside this browser.</p>
-          <div class="ai-chips">
-            <button type="button" class="chip-btn" data-prompt="Evaluate the Nash bargaining outcome using my private budget ceiling and recommend the best course deal.">Best Deal Now</button>
-            <button type="button" class="chip-btn" data-prompt="Compare the top 3 courses for a multi-agent engineering team and show a markdown comparison table.">Compare Top 3</button>
-            <button type="button" class="chip-btn" data-prompt="Ask SkillForge Academy for live pricing on 4 seats and verify open-source attribution.">Live MCP Quote</button>
-          </div>
-        </div>
-
-        <div id="agui-thread" class="agui-thread" role="log" aria-live="polite"></div>
-      </div>
-
-      <!-- Pinned Composer (Always Visible Without Scrolling on Desktop) -->
-      <div id="composer-wrap" class="ai-composer-wrap">
-        <div id="composer-shell" class="composer-shell">
-          <div id="model-popover" class="mp-popover" hidden></div>
-          <div id="usage-popover" class="ai-floating-popover ai-usage-pop-pos" hidden></div>
-          <textarea id="composer-input" data-agent-check="input" class="composer-textarea" rows="1" placeholder="Ask about a deal, compare courses, or drop a card here…"></textarea>
-          <div class="composer-toolbar">
-            <div class="composer-left">
-              <button type="button" id="model-picker-btn" class="composer-model-btn" aria-haspopup="menu" aria-expanded="false">
-                <span id="model-dot" class="agui-dot amber" aria-hidden="true"></span>
-                <span id="model-label" class="composer-model-label">Connect API Key</span>
-                <span aria-hidden="true">▾</span>
-              </button>
-              <button type="button" id="usage-meter-btn" class="composer-usage-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="usage-popover" title="This chat so far — token & cache usage">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 13l3.5-3.5M9.5 2.5h5"/></svg>
-                <span>Usage</span>
-              </button>
-            </div>
-            <div class="composer-right">
-              <button type="button" id="send-btn" data-agent-check="send" class="composer-send-btn" aria-label="Send message">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </aside>
-
-    <!-- Mobile / Tablet Floating Action Button -->
-    <button type="button" id="am-mobile-fab" class="am-mobile-fab" aria-controls="ai-panel" aria-expanded="false">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-      <span>Ask Deal AI</span>
-    </button>
   </main>
 
-  <!-- Secondary View: Receipts & Audit -->
+  <!-- Secondary View: Receipts & Audit (Sits cleanly beside docked AI pane!) -->
   <section id="view-audit" class="audit-wrap view-hidden">
     <div class="surface-card">
       <div class="card-head">
@@ -327,6 +237,95 @@
       <div id="eval-results" class="eval-list"></div>
     </div>
   </section>
+
+  <div id="ai-backdrop" class="ai-backdrop" hidden></div>
+
+  <!-- Full-Height Right-Edge Docked Deal Copilot (visible on ALL tabs!) -->
+  <aside id="ai-panel" class="ai-panel" aria-label="AI Deal Assistant">
+    <div id="drop-overlay" class="drop-overlay" hidden>
+      <div>
+        <strong>Drop course to negotiate deal</strong>
+        <span class="small">AI agents will compare offers, check live pricing &amp; honor your private budget.</span>
+      </div>
+    </div>
+
+    <div class="ai-panel-head">
+      <div class="ai-thread-anchor ai-head-left">
+        <canvas id="ai-orb" aria-hidden="true"></canvas>
+        <button type="button" id="thread-history-btn" class="ai-thread-picker-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="thread-history-popover" title="Switch or manage chat history">
+          <span id="active-thread-title" class="ai-thread-title-label">New deal chat</span>
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <span id="assistant-status" class="sr-only" role="status" aria-live="polite">Ready</span>
+        <div id="thread-history-popover" class="ai-floating-popover ai-thread-pop-pos" hidden></div>
+      </div>
+      <div class="ai-head-controls">
+        <div class="mode-toggle" role="group" aria-label="Agent autonomy mode">
+          <button type="button" id="mode-assisted" class="active" title="Asks before cross-origin partner calls and irreversible commits">Ask</button>
+          <button type="button" id="mode-auto" title="Auto-runs read-only partner scouting; still requires confirmation to commit">Auto</button>
+        </div>
+        <button type="button" id="topbar-keys-btn" class="ai-keys-pill" aria-label="API Key Settings" aria-haspopup="dialog" aria-controls="provider-vault-dialog" title="API Keys & Live Models">
+          <span id="top-keys-dot" class="agui-dot amber" aria-hidden="true"></span>
+          <span id="top-keys-label">API Key</span>
+        </button>
+        <button type="button" id="new-chat-header-btn" class="icon-btn ai-head-icon" title="New chat (archives current)" aria-label="New chat">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <button type="button" id="ai-close-btn" class="icon-btn ai-head-icon" aria-label="Hide AI panel">✕</button>
+      </div>
+    </div>
+
+    <!-- Live Event-Driven Multi-Agent Flow Strip (hidden when idle!) -->
+    <div id="live-flow-strip" class="live-flow-strip" aria-live="polite" hidden></div>
+
+    <!-- Scrollable Conversation Viewport -->
+    <div class="ai-scroll-body">
+      <div id="ai-welcome" class="ai-welcome">
+        <h2>Drag any course here — or ask</h2>
+        <p>Compare peer offers, stream live negotiation math, and keep your max budget local inside this browser.</p>
+        <div class="ai-chips">
+          <button type="button" class="chip-btn" data-prompt="Evaluate the Nash bargaining outcome using my private budget ceiling and recommend the best course deal.">Best Deal Now</button>
+          <button type="button" class="chip-btn" data-prompt="Compare the top 3 courses for a multi-agent engineering team and show a markdown comparison table.">Compare Top 3</button>
+          <button type="button" class="chip-btn" data-prompt="Ask SkillForge Academy for live pricing on 4 seats and verify open-source attribution.">Live MCP Quote</button>
+        </div>
+      </div>
+
+      <div id="agui-thread" class="agui-thread" role="log" aria-live="polite"></div>
+    </div>
+
+    <!-- Pinned Composer (Always Visible Without Scrolling on Desktop) -->
+    <div id="composer-wrap" class="ai-composer-wrap">
+      <div id="composer-shell" class="composer-shell">
+        <div id="model-popover" class="mp-popover" hidden></div>
+        <div id="usage-popover" class="ai-floating-popover ai-usage-pop-pos" hidden></div>
+        <textarea id="composer-input" data-agent-check="input" class="composer-textarea" rows="1" placeholder="Ask about a deal or drop a course…"></textarea>
+        <div class="composer-toolbar">
+          <div class="composer-left">
+            <button type="button" id="model-picker-btn" class="composer-model-btn" aria-haspopup="menu" aria-expanded="false">
+              <span id="model-dot" class="agui-dot amber" aria-hidden="true"></span>
+              <span id="model-label" class="composer-model-label">Connect API Key</span>
+              <span aria-hidden="true">▾</span>
+            </button>
+            <button type="button" id="usage-meter-btn" class="composer-usage-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="usage-popover" title="This chat so far — token & cache usage">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 13l3.5-3.5M9.5 2.5h5"/></svg>
+              <span>Usage</span>
+            </button>
+          </div>
+          <div class="composer-right">
+            <button type="button" id="send-btn" data-agent-check="send" class="composer-send-btn" aria-label="Send message">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Mobile / Tablet Floating Action Button -->
+  <button type="button" id="am-mobile-fab" class="am-mobile-fab" aria-controls="ai-panel" aria-expanded="false">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+    <span>Ask Deal AI</span>
+  </button>
 
   <div id="toast-stack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
 

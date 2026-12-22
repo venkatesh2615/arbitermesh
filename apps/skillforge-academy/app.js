@@ -589,7 +589,8 @@ export class App {
         catalogEl.appendChild(empty);
       }
 
-      for (const track of items) {
+      for (let idx = 0; idx < items.length; idx += 1) {
+        const track = items[idx];
         const card = document.createElement("article");
         card.className = `course-card${track.id === this.selectedTrackId ? " selected" : ""}`;
         card.setAttribute?.("tabindex", "0");
@@ -603,7 +604,7 @@ export class App {
         img.src = track.image;
         img.width = 640;
         img.height = 360;
-        img.loading = "lazy";
+        img.loading = idx < 4 ? "eager" : "lazy";
         img.decoding = "async";
         img.alt = track.title;
 

@@ -72,6 +72,37 @@ export class AssistantMount {
   static activeStream = null;
   static isBusy = false;
   static activeCourseContext = null;
+  static pendingVaultOpen = false;
+
+  static attachTransientRetryButton(cardEl, { errorMsg, activeSelection, prompt, coursePreview, options }) {
+    if (!cardEl || !/503|429|high demand|quota|rate limit|overloaded|unavailable/i.test(String(errorMsg || ""))) {
+      return;
+    }
+    const groups = listReadyOptions(loadProviderVault());
+    const candidates = [];
+    for (const g of groups) {
+      for (const m of g.models) {
+        if (activeSelection && g.providerId === activeSelection.providerId && m.id === activeSelection.modelId) {
+          continue;
+        }
+        candidates.push({ providerId: g.providerId, modelId: m.id, label: m.label || m.id.replace(/^models\//, "") });
+      }
+    }
+    const alt = candidates[0];
+    if (!alt) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-secondary btn-xs";
+    btn.style.marginTop = "8px";
+    btn.textContent = `Switch to ${alt.label} & Retry`;
+    btn.addEventListener("click", () => {
+      btn.disabled = true;
+      AssistantMount.vaultModal?.setSelection({ mode: "manual", providerId: alt.providerId, modelId: alt.modelId });
+      AssistantMount.syncModelPill();
+      void AssistantMount.dispatchPrompt(prompt, coursePreview, options);
+    });
+    cardEl.appendChild(btn);
+  }
 
   static async start() {
     if (typeof window === "undefined") return null;
@@ -170,6 +201,34 @@ export class AssistantMount {
 
       const savedProfile = getSelectedByokProfile();
       const tabSetup = loadTabByokSetup(savedProfile);
+
+      // Mount vault before engine.loadTop() so API Key works immediately on slow networks.
+      AssistantMount.vaultModal = mountVaultModal({
+        getEngine: () => AssistantMount.engine,
+        relayOrigin: RELAY_ORIGIN,
+        otariConnect: OtariConnect,
+        openrouterConnect: OpenRouterConnect,
+        byok: { loadByokStore, getSelectedByokProfile, saveTabByokSetup },
+        siteName: "SkillForge Academy",
+        onRuntimeSync: ({ key, router, model, label }) => {
+          AssistantMount.syncEngineLlm({ apiKey: key, router, modelId: model });
+          if (status) status.textContent = `${label} · ${model.replace(/^models\//, "")}`;
+          AssistantMount.syncModelPill();
+        },
+        onVaultChange: () => AssistantMount.syncModelPill(),
+        onNotify: (msg) => App.page?.notify(msg),
+      });
+
+      if (connect?.status === "connected") {
+        AssistantMount.vaultModal.syncFromByok({ setActive: true });
+      }
+      AssistantMount.vaultModal.syncSelection();
+      AssistantMount.syncModelPill();
+      if (AssistantMount.pendingVaultOpen) {
+        AssistantMount.pendingVaultOpen = false;
+        AssistantMount.vaultModal.open();
+      }
+
       const trace = new TraceBus();
       const engine = new Engine({
         originUrl: siteBase,
@@ -196,25 +255,6 @@ export class AssistantMount {
         engine.history = [...activeThread.runtimeHistory];
       }
 
-      AssistantMount.vaultModal = mountVaultModal({
-        getEngine: () => AssistantMount.engine,
-        relayOrigin: RELAY_ORIGIN,
-        otariConnect: OtariConnect,
-        openrouterConnect: OpenRouterConnect,
-        byok: { loadByokStore, getSelectedByokProfile, saveTabByokSetup },
-        siteName: "SkillForge Academy",
-        onRuntimeSync: ({ key, router, model, label }) => {
-          AssistantMount.syncEngineLlm({ apiKey: key, router, modelId: model });
-          if (status) status.textContent = `${label} · ${model.replace(/^models\//, "")}`;
-          AssistantMount.syncModelPill();
-        },
-        onVaultChange: () => AssistantMount.syncModelPill(),
-        onNotify: (msg) => App.page?.notify(msg),
-      });
-
-      if (connect?.status === "connected") {
-        AssistantMount.vaultModal.syncFromByok({ setActive: true });
-      }
       AssistantMount.vaultModal.syncSelection();
       AssistantMount.syncModelPill();
 
@@ -293,7 +333,13 @@ export class AssistantMount {
     headerBtn?.addEventListener("click", () => AssistantMount.setDrawerOpen(true));
     closeBtn?.addEventListener("click", () => AssistantMount.setDrawerOpen(false));
     backdrop?.addEventListener("click", () => AssistantMount.setDrawerOpen(false));
-    vaultBtn?.addEventListener("click", () => AssistantMount.vaultModal?.open());
+    vaultBtn?.addEventListener("click", () => {
+      if (AssistantMount.vaultModal) {
+        AssistantMount.vaultModal.open();
+      } else {
+        AssistantMount.pendingVaultOpen = true;
+      }
+    });
 
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
@@ -656,13 +702,24 @@ export class AssistantMount {
     if (turnError && !finalResult) {
       const alreadyRendered = AssistantMount.aguiBus?.events?.slice(-6)?.some((e) => e.type === "RUN_ERROR");
       AssistantMount.threadView?.finishTurn(null, []);
+      let errCard = null;
       if (!alreadyRendered) {
-        AssistantMount.threadView?.appendAssistantCard({
+        errCard = AssistantMount.threadView?.appendAssistantCard({
           title: "Request Failed",
           tone: "error",
           html: `<p class="agui-err-text">${escapeHtml(turnError)}</p>`,
         });
+      } else {
+        const cards = document.querySelectorAll("#sf-agui-thread .agui-card-error");
+        errCard = cards.length ? cards[cards.length - 1] : null;
       }
+      AssistantMount.attachTransientRetryButton(errCard, {
+        errorMsg: turnError,
+        activeSelection,
+        prompt,
+        coursePreview,
+        options,
+      });
       if (status) status.textContent = "Ready · check API key or model";
       return;
     }

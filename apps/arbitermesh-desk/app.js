@@ -179,7 +179,7 @@ export class App {
     el.className = "toast";
     el.textContent = message;
     stack.appendChild(el);
-    setTimeout(() => el.remove(), 3000);
+    setTimeout(() => el.remove(), 2600);
   }
 
   recordConsent(info, decision) {
@@ -455,7 +455,7 @@ export class App {
       img.src = c.image;
       img.width = 640;
       img.height = 360;
-      img.loading = "lazy";
+      img.loading = result.items.indexOf(c) < 4 ? "eager" : "lazy";
       img.decoding = "async";
       img.alt = c.title;
       const dragBadge = document.createElement("span");
