@@ -255,6 +255,12 @@ body {
 }
 
 /* Inline Tool Call Cards */
+.agui-pt-summary { display: flex; align-items: center; gap: 7px; }
+.agui-pt-elapsed {
+  font-size: 10.5px; font-weight: 700; color: var(--cog-cyan-ink);
+  background: var(--cyan-bg); border: 1px solid var(--cyan-border);
+  padding: 1px 6px; border-radius: 999px; flex-shrink: 0;
+}
 .agui-tool-card {
   width: 100%; max-width: 96%;
   border-radius: 10px;

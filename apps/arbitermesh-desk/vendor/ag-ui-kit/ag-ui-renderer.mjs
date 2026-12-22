@@ -103,9 +103,68 @@ function stripMarkdownForSpeech(raw) {
     .trim();
 }
 
+const FRIENDLY_STEP_INFO = Object.freeze({
+  deal_coordinator: { title: "Deal Assistant", detail: "Planning the best way to answer your question" },
+  catalog_scout: { title: "Course Researcher", detail: "Checking courses, syllabi, and licensing terms" },
+  terms_auditor: { title: "Pricing & Terms Analyst", detail: "Comparing prices, delivery times, and discounts" },
+  settlement_clerk: { title: "Agreement Specialist", detail: "Preparing your confirmation and receipt" },
+  skillforge_concierge: { title: "Course Advisor", detail: "Reviewing courses, dates, and team pricing" },
+  seat_registrar: { title: "Seat Reservation Helper", detail: "Checking seat availability and hold details" },
+  get_desk_state: { title: "Reviewing your current request", detail: "Loading your active bundle and saved options" },
+  research_catalog_portfolio: { title: "Researching courses & options", detail: "Comparing syllabi, outcomes, and vendor fit" },
+  evaluate_nash_arbiter: { title: "Finding the fairest price", detail: "Checking discounts, delivery times, and license fit" },
+  simulate_bundle_scenarios: { title: "Checking team size discounts", detail: "Comparing effective per-seat costs across tiers" },
+  stage_deal_shortlist: { title: "Updating your shortlist", detail: "Refreshing the recommended deal on your screen" },
+  verify_provenance_receipt: { title: "Verifying receipt authenticity", detail: "Checking the signature and record integrity" },
+  commit_deal_agreement: { title: "Preparing agreement approval", detail: "Getting details ready for your confirmation" },
+  get_catalog_state: { title: "Checking course catalog & dates", detail: "Loading available tracks and upcoming cohorts" },
+  quote_cohort_bundle: { title: "Calculating your team price", detail: "Applying volume discounts and add-ons" },
+  select_cohort_track: { title: "Updating your selected course", detail: "Applying your chosen options on the page" },
+  hold_partner_cohort: { title: "Checking partner hold options", detail: "Confirming availability with SkillForge Academy" },
+  reserve_cohort_seat: { title: "Preparing seat reservation", detail: "Getting details ready for your confirmation" },
+  list_skillforge_tracks: { title: "Browsing SkillForge Academy", detail: "Fetching live courses and schedules" },
+  compute_bundle_quote: { title: "Getting a live price quote", detail: "Checking current partner bundle pricing" },
+  verify_attribution_policy: { title: "Checking licensing terms", detail: "Confirming open-source reuse requirements" },
+});
+
+function lookupFriendlyStep(rawName) {
+  const norm = String(rawName || "")
+    .replace(/^mcp_/, "")
+    .replace(/^website_/, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return FRIENDLY_STEP_INFO[norm] || null;
+}
+
+function formatFriendlyToolArgs(raw) {
+  if (!raw) return "";
+  let obj = raw;
+  if (typeof raw === "string") {
+    try { obj = JSON.parse(raw); } catch { return raw.replace(/\s+/g, " ").trim().slice(0, 88); }
+  }
+  if (!obj || typeof obj !== "object") return "";
+  if (typeof obj.request === "string" && obj.request.trim()) {
+    const clean = obj.request.replace(/\s+/g, " ").trim();
+    return clean.length > 88 ? `${clean.slice(0, 85)}…` : clean;
+  }
+  const parts = [];
+  if (obj.query) parts.push(`Looking for "${String(obj.query).slice(0, 28)}"`);
+  if (obj.group) parts.push(String(obj.group));
+  if (obj.seats) parts.push(`${obj.seats} seat${Number(obj.seats) === 1 ? "" : "s"}`);
+  if (Array.isArray(obj.seatCounts) && obj.seatCounts.length) parts.push(`Team sizes: ${obj.seatCounts.join(", ")}`);
+  if (obj.includeSandboxAddon === true) parts.push("with cloud sandbox");
+  if (obj.maxDeliveryDays) parts.push(`up to ${obj.maxDeliveryDays}d delivery`);
+  if (obj.requireOpenLicense === true) parts.push("open license only");
+  return parts.join(" · ");
+}
+
 function humanizeStepName(name) {
+  const friendly = lookupFriendlyStep(name);
+  if (friendly) return friendly.title;
   return String(name || "Step")
     .replace(/^website_/, "")
+    .replace(/^mcp_/, "")
     .replace(/_/g, " ")
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
@@ -143,6 +202,7 @@ export class AgUiThreadView {
     this._activeMessageId = null;
     this._activeTree = null;
     this._activeSkeleton = null;
+    this._liveTimerId = null;
     this._activeFollowUpsEl = null;
     this._activePopoverCleanup = null;
     this._speakingBtn = null;
@@ -293,6 +353,7 @@ export class AgUiThreadView {
       <summary class="agui-pt-summary">
         <span class="agui-pt-brain">${svgIcon("brain", "agui-svg", 14)}</span>
         <span class="agui-pt-label">${escapeHtml(label)}</span>
+        <span class="agui-pt-elapsed mono tnum">0.0s</span>
         <span class="agui-pt-count mono" hidden></span>
         ${typeof this.onStopRequested === "function"
           ? `<button type="button" class="agui-pt-stop-btn" aria-label="Stop generating" title="Stop generating">${svgIcon("stop", "agui-svg", 10)}</button>`
@@ -315,6 +376,7 @@ export class AgUiThreadView {
     this._activeTree = {
       el: details,
       labelEl: details.querySelector(".agui-pt-label"),
+      elapsedEl: details.querySelector(".agui-pt-elapsed"),
       countEl: details.querySelector(".agui-pt-count"),
       stopBtn,
       stepsEl: details.querySelector(".agui-pt-steps"),
@@ -324,10 +386,44 @@ export class AgUiThreadView {
       finalized: false,
     };
 
+    this._startLiveTimer();
     this._mountSkeleton();
     this.onOrbState("thinking");
     this._scrollBottom();
     return details;
+  }
+
+  _startLiveTimer() {
+    this._stopLiveTimer();
+    this._liveTimerId = setInterval(() => {
+      const tree = this._activeTree;
+      if (!tree || tree.state !== "running") {
+        this._stopLiveTimer();
+        return;
+      }
+      const elapsedMs = Date.now() - tree.startedAt;
+      if (tree.elapsedEl) tree.elapsedEl.textContent = `${(elapsedMs / 1000).toFixed(1)}s`;
+      for (const row of tree.rows.values()) {
+        if (row.status === "running" && row.msEl && row.startedAt) {
+          row.msEl.textContent = `${((Date.now() - row.startedAt) / 1000).toFixed(1)}s`;
+        }
+      }
+      if (tree.rows.size <= 1 && !this._runSawStreamedText && tree.labelEl) {
+        if (elapsedMs > 9000) tree.labelEl.textContent = "Still thinking — preparing response…";
+        else if (elapsedMs > 4000) tree.labelEl.textContent = "Choosing the best checks to run…";
+        else tree.labelEl.textContent = "Thinking through your request…";
+      }
+    }, 250);
+  }
+
+  _stopLiveTimer() {
+    if (this._liveTimerId) {
+      clearInterval(this._liveTimerId);
+      this._liveTimerId = null;
+    }
+    if (this._activeTree?.elapsedEl) {
+      this._activeTree.elapsedEl.hidden = true;
+    }
   }
 
   _setTreeLabel(text) {
@@ -447,6 +543,7 @@ export class AgUiThreadView {
     this._activeMessageId = null;
     this._activeTree = null;
     this._activeSkeleton = null;
+    this._liveTimerId = null;
     this._activeFollowUpsEl = null;
     if (this.container) this.container.innerHTML = "";
     this.onWelcomeToggle(true);
@@ -834,6 +931,7 @@ export class AgUiThreadView {
 
   markStopped() {
     this._runStopped = true;
+    this._stopLiveTimer();
     this._removeSkeleton();
 
     if (this._activeTree && this._activeTree.state === "running") {
@@ -863,6 +961,7 @@ export class AgUiThreadView {
   }
 
   finishTurn(stats = null, followUps = null) {
+    this._stopLiveTimer();
     this._removeSkeleton();
 
     const entry = this._getLatestAssistantEntry();
@@ -1027,9 +1126,11 @@ export class AgUiThreadView {
     }
 
     if (ev.type === AG_UI_EVENTS.STEP_STARTED) {
-      const label = ev.metadata?.label || humanizeStepName(ev.stepName || "Step");
+      const friendly = lookupFriendlyStep(ev.stepName);
+      const label = ev.metadata?.label || friendly?.title || humanizeStepName(ev.stepName || "Step");
       this._upsertProgressRow(`step:${ev.stepName || "step"}`, {
         label,
+        detail: ev.metadata?.detail || friendly?.detail || "",
         icon: ev.metadata?.icon || "",
         status: "running",
       });
@@ -1048,10 +1149,12 @@ export class AgUiThreadView {
     }
 
     if (ev.type === AG_UI_EVENTS.SUBAGENT_STARTED) {
-      const label = ev.metadata?.role || humanizeStepName(ev.stepName || "Subagent");
+      const friendly = lookupFriendlyStep(ev.stepName);
+      const label = ev.metadata?.role || friendly?.title || humanizeStepName(ev.stepName || "Subagent");
       const normKey = `agent:${String(ev.stepName || label).toLowerCase().replace(/[^a-z0-9]+/g, "_")}`;
       this._upsertProgressRow(normKey, {
         label,
+        detail: ev.metadata?.detail || friendly?.detail || "",
         icon: ev.metadata?.icon || "",
         status: "running",
       });
@@ -1071,6 +1174,7 @@ export class AgUiThreadView {
     }
 
     if (ev.type === AG_UI_EVENTS.RUN_FINISHED) {
+      this._stopLiveTimer();
       this._removeSkeleton();
       const durationMs = ev.metadata?.durationMs ?? (this._runStartedAt ? Date.now() - this._runStartedAt : 0);
       if (this._activeTree && !this._runStopped && !this._runErrored && !this._activeTree.finalized) {
@@ -1092,6 +1196,7 @@ export class AgUiThreadView {
     }
 
     if (ev.type === AG_UI_EVENTS.RUN_ERROR || ev.type === AG_UI_EVENTS.SUBAGENT_ERROR) {
+      this._stopLiveTimer();
       this._removeSkeleton();
       if (ev.type === AG_UI_EVENTS.SUBAGENT_ERROR) {
         const label = ev.metadata?.role || humanizeStepName(ev.stepName || "Subagent");
@@ -1195,18 +1300,21 @@ export class AgUiThreadView {
       const isAgentDelegation = this._activeTree?.rows?.has(`agent:${normName}`)
         || /^(catalog_scout|terms_auditor|settlement_clerk|seat_registrar|skillforge_academy|arbitermesh_desk)$/.test(normName);
       if (!isAgentDelegation) {
+        const friendly = lookupFriendlyStep(tName);
         this._upsertProgressRow(`tool:${ev.toolCallId || tName}`, {
-          label: humanizeStepName(tName),
+          label: friendly?.title || humanizeStepName(tName),
+          detail: friendly?.detail || "",
           icon: ev.metadata?.icon || "",
           status: "running",
         });
       }
       const card = document.createElement("details");
       card.className = "agui-tool-card running";
+      const friendlyCard = lookupFriendlyStep(tName);
       card.innerHTML = `
         <summary>
           <span class="agui-tool-spin" aria-hidden="true"></span>
-          <span class="agui-tool-name">${escapeHtml(tName)}</span>
+          <span class="agui-tool-name">${escapeHtml(friendlyCard?.title || humanizeStepName(tName))}</span>
           <span class="agui-tool-status">Running…</span>
         </summary>
         <div class="agui-tool-body">
@@ -1226,6 +1334,14 @@ export class AgUiThreadView {
         t.args += ev.delta || "";
         const el = t.card.querySelector(".agui-tool-args");
         if (el) el.textContent = t.args;
+        const friendlyDetail = formatFriendlyToolArgs(t.args);
+        if (friendlyDetail && !t.isAgentDelegation) {
+          const row = this._activeTree?.rows?.get(`tool:${ev.toolCallId || t.name}`);
+          if (row?.detailEl) {
+            row.detailEl.textContent = friendlyDetail;
+            row.detailEl.hidden = false;
+          }
+        }
       }
       return;
     }
