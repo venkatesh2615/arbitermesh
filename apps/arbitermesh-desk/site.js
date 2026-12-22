@@ -765,7 +765,7 @@ export class AssistantMount {
           html: `<p class="agui-err-text">${escapeHtml(msg)}</p>`,
         });
       } else {
-        const cards = document.querySelectorAll("#agui-thread .agui-card-error");
+        const cards = document.querySelectorAll("#agui-thread .agui-tone-error, #agui-thread .agui-card-error");
         errCard = cards.length ? cards[cards.length - 1] : null;
       }
       AssistantMount.attachTransientRetryButton(errCard, {

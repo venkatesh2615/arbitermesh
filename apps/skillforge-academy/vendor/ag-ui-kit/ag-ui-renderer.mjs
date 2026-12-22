@@ -1298,6 +1298,7 @@ export class AgUiThreadView {
       this.onOrbState("tool");
       const tName = String(ev.toolCallName || "tool");
       const normName = tName.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+      if (normName === "render_cruse") return;
       const isAgentDelegation = this._activeTree?.rows?.has(`agent:${normName}`)
         || /^(catalog_scout|terms_auditor|settlement_clerk|seat_registrar|skillforge_academy|arbitermesh_desk)$/.test(normName);
       if (!isAgentDelegation) {
@@ -1348,6 +1349,8 @@ export class AgUiThreadView {
     }
 
     if (ev.type === AG_UI_EVENTS.TOOL_CALL_RESULT) {
+      const tName = String(ev.toolCallName || this.tools.get(ev.toolCallId)?.name || "").toLowerCase();
+      if (tName === "render_cruse") return;
       const isErr = ev.status === "error";
       const t = this.tools.get(ev.toolCallId);
       if (t) {

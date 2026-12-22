@@ -55,6 +55,11 @@ test("splitReasoningContent cleanly separates open and closed think tags", () =>
   assert.equal(closed.thinkingOpen, false);
   assert.equal(closed.reasoning, "Step 1");
   assert.equal(closed.answer, "Final recommendation.");
+
+  const thought = splitReasoningContent("<thought>Compare seats</thought>**Winner: SkillForge**");
+  assert.equal(thought.thinkingOpen, false);
+  assert.equal(thought.reasoning, "Compare seats");
+  assert.equal(thought.answer, "**Winner: SkillForge**");
 });
 
 test("AgUiEventBus maps TraceBus events and computes RFC 6902 STATE_DELTA patches", () => {

@@ -157,6 +157,7 @@ const NON_LIVE_STATUSES = new Set(["quota", "retired", "unsupported"]);
 function modelRankScore(providerId, id) {
   const s = String(id || "").toLowerCase();
   if (providerId === "gemini") {
+    if (s.includes("gemma")) return 10; // open-weight fallback; keep strictly below Gemini Flash/Pro
     // Ordered strictly by live-verified fast response sweep; re-ranked by latency after probing.
     if (s === "models/gemini-3.5-flash-lite") return 1100;
     if (s === "models/gemini-3-flash-preview") return 1080;
@@ -575,6 +576,9 @@ export async function probeModelsHealth({
   }
 
   live.sort((a, b) => {
+    const aGemma = providerId === "gemini" && /gemma/i.test(a.id) ? 1 : 0;
+    const bGemma = providerId === "gemini" && /gemma/i.test(b.id) ? 1 : 0;
+    if (aGemma !== bGemma) return aGemma - bGemma;
     const diff = (a.latencyMs ?? Number.POSITIVE_INFINITY) - (b.latencyMs ?? Number.POSITIVE_INFINITY);
     return diff !== 0 ? diff : a.label.localeCompare(b.label);
   });
@@ -1063,6 +1067,7 @@ export function selectBestAutoRoute(vault, taskHint = "") {
       if (g.providerId === "openai") score += heavy ? 13 : 8;
       if (heavy && /(pro|sonnet|opus|gpt-5|gpt-4\.1|gpt-4o|o4|reason)/i.test(m.id)) score += 18;
       if (!heavy && /(flash|mini|haiku|fast)/i.test(m.id)) score += 16;
+      if (g.providerId === "gemini" && /gemma/i.test(m.id)) score -= 30;
       const ms = m.latencyMs ?? g.latencyMs;
       if (ms && ms < 1200) score += 6;
       else if (ms && ms < 2000) score += 3;

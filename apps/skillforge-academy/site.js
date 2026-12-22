@@ -148,7 +148,7 @@ export class AssistantMount {
     });
 
     AssistantMount.busyBar = mountBusyComposerBar({
-      container: document.querySelector("#sf-composer-wrap"),
+      container: document.querySelector("#sf-composer-shell") || document.querySelector("#sf-composer-wrap"),
       sendBtn: document.querySelector("#sf-send-btn"),
       onStop: () => AssistantMount.stopActiveTurn(),
     });
@@ -744,7 +744,7 @@ export class AssistantMount {
           html: `<p class="agui-err-text">${escapeHtml(turnError)}</p>`,
         });
       } else {
-        const cards = document.querySelectorAll("#sf-agui-thread .agui-card-error");
+        const cards = document.querySelectorAll("#sf-agui-thread .agui-tone-error, #sf-agui-thread .agui-card-error");
         errCard = cards.length ? cards[cards.length - 1] : null;
       }
       AssistantMount.attachTransientRetryButton(errCard, {

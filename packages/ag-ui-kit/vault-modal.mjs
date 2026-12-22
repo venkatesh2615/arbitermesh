@@ -558,8 +558,9 @@ export function mountVaultModal({
     liveEntry.models = health.live;
 
     if (health.live.length > 0) {
-      // Never trap the user on a 429/404 model; auto-select the fastest verified live model.
-      const keepCurrent = liveEntry.selectedModel && health.live.some((m) => m.id === liveEntry.selectedModel);
+      // Never trap the user on a 429/404 model or keep an inferior Gemma fallback when a native Gemini model is live.
+      const preferUpgrade = p.id === "gemini" && /gemma/i.test(liveEntry.selectedModel || "") && !/gemma/i.test(health.live[0].id || "");
+      const keepCurrent = !preferUpgrade && liveEntry.selectedModel && health.live.some((m) => m.id === liveEntry.selectedModel);
       liveEntry.selectedModel = keepCurrent ? liveEntry.selectedModel : health.live[0].id;
       liveEntry.verified = true;
       liveEntry.latencyMs = health.live[0].latencyMs ?? discovered.latencyMs;

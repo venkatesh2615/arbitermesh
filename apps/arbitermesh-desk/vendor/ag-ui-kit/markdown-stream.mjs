@@ -265,8 +265,8 @@ export function renderStreamingMarkdown(raw, { streaming = false } = {}) {
  */
 export function splitReasoningContent(fullText) {
   const text = String(fullText ?? "");
-  const openRe = /<(think|reasoning)>/i;
-  const closeRe = /<\/(think|reasoning)>/i;
+  const openRe = /<(think|thought|reasoning)>/i;
+  const closeRe = /<\/(think|thought|reasoning)>/i;
   const openMatch = text.match(openRe);
   if (!openMatch || openMatch.index === undefined) {
     return { reasoning: "", answer: text, thinkingOpen: false };
