@@ -45,8 +45,10 @@
 .btn-primary:hover:not(:disabled) { background: var(--cog-blue); }
 [data-theme="dark"] .btn-primary { background: #26EFE9; color: #000033; }
 [data-theme="dark"] .btn-primary:hover:not(:disabled) { background: #6CF7F2; }
-.btn-secondary { background: var(--bg-surface); color: var(--text); border-color: var(--border-strong); }
-.btn-secondary:hover:not(:disabled) { background: var(--bg-inset); border-color: var(--cog-blue); }
+.btn-secondary { background: #FFFFFF; color: #000048; border-color: #9FB4D1; box-shadow: 0 1px 2px rgba(0, 0, 72, 0.05); }
+.btn-secondary:hover:not(:disabled) { background: #EBF3FC; border-color: var(--cog-blue); }
+[data-theme="dark"] .btn-secondary { background: var(--bg-elevated); color: var(--text); border-color: var(--border-strong); box-shadow: none; }
+[data-theme="dark"] .btn-secondary:hover:not(:disabled) { background: var(--bg-inset); border-color: var(--cog-cyan); }
 .btn-danger { background: var(--rose); color: #FFFFFF; }
 .btn-danger:hover:not(:disabled) { filter: brightness(0.94); }
 .btn-ghost { background: transparent; color: var(--text-secondary); }

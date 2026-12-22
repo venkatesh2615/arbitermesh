@@ -664,11 +664,14 @@ export class AssistantMount {
 
     if (failedErr) {
       const msg = String(failedErr.message || failedErr);
-      AssistantMount.threadView?.appendAssistantCard({
-        title: "Turn Failed",
-        tone: "error",
-        html: `<p class="agui-err-text">${escapeHtml(msg)}</p>`,
-      });
+      const alreadyRendered = aguiBus?.events?.slice(-6)?.some((e) => e.type === "RUN_ERROR");
+      if (!alreadyRendered) {
+        AssistantMount.threadView?.appendAssistantCard({
+          title: "Turn Failed",
+          tone: "error",
+          html: `<p class="agui-err-text">${escapeHtml(msg)}</p>`,
+        });
+      }
       if (status) status.textContent = "Error — try again";
       return;
     }

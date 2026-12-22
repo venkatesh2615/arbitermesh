@@ -704,7 +704,13 @@ export class App {
       })
       .join("");
 
-    const ceilLabelY = ceilY < pad.top + 22 ? ceilY + 14 : ceilY - 6;
+    const ceilLabelY = ceilY < pad.top + 22 ? ceilY + 15 : ceilY - 8;
+    const leftDotNearCeil = arb.evaluated.some((o) => {
+      const p = o.settledPriceCents ?? o.askCents;
+      return xOf(o.deliveryDays) < pad.left + 210 && Math.abs(yOf(p) - ceilLabelY) < 22;
+    });
+    const ceilTextX = leftDotNearCeil ? w - pad.right - 8 : pad.left + 8;
+    const ceilAnchor = leftDotNearCeil ? "end" : "start";
 
     svg.innerHTML = `
       ${yTicks}
@@ -712,7 +718,7 @@ export class App {
       <line x1="${pad.left}" y1="${pad.top}" x2="${pad.left}" y2="${pad.top + innerH}" stroke="${axis}" stroke-width="1.2" />
       <line x1="${pad.left}" y1="${pad.top + innerH}" x2="${w - pad.right}" y2="${pad.top + innerH}" stroke="${axis}" stroke-width="1.2" />
       <line x1="${pad.left}" y1="${ceilY.toFixed(1)}" x2="${w - pad.right}" y2="${ceilY.toFixed(1)}" stroke="${ceilColor}" stroke-dasharray="6 4" stroke-width="1.6" />
-      <text x="${pad.left + 8}" y="${ceilLabelY.toFixed(1)}" font-size="10.5" font-weight="600" fill="${ceilColor}" font-family="Inter, sans-serif">Sealed Ceiling (${escapeHtml(formatUsd(ceiling))})</text>
+      <text x="${ceilTextX}" y="${ceilLabelY.toFixed(1)}" text-anchor="${ceilAnchor}" font-size="10.5" font-weight="600" fill="${ceilColor}" font-family="Inter, sans-serif">Sealed Ceiling (${escapeHtml(formatUsd(ceiling))})</text>
       <text x="${(pad.left + innerW / 2).toFixed(1)}" y="${h - 14}" text-anchor="middle" font-size="11.5" font-weight="600" fill="${text}" font-family="Inter, sans-serif">Delivery SLA (Days)</text>
       <text transform="translate(18, ${(pad.top + innerH / 2).toFixed(1)}) rotate(-90)" text-anchor="middle" font-size="11" font-weight="600" fill="${muted}" font-family="Inter, sans-serif">Price (USD)</text>
       ${dots}

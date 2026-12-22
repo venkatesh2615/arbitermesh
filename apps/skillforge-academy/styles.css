@@ -305,7 +305,7 @@
 .sf-course-dialog::backdrop { background: rgba(0, 0, 51, 0.58); backdrop-filter: blur(4px); }
 .sf-cd-shell { position: relative; padding: 20px; }
 .sf-cd-close { position: sticky; top: 0; float: right; z-index: 5; margin-left: 8px; }
-.sf-cd-grid { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(300px, 0.88fr); gap: 22px; align-items: start; }
+.sf-cd-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(350px, 415px); gap: 22px; align-items: start; }
 @media (max-width: 820px) { .sf-cd-grid { grid-template-columns: 1fr; } }
 
 .sf-cd-overview { display: grid; gap: 12px; }
@@ -386,15 +386,18 @@
 .copilot-fab:hover { transform: translateY(-2px); box-shadow: 0 16px 36px rgba(0, 0, 72, 0.46); }
 .fab-dot { width: 8px; height: 8px; border-radius: 50%; background: #26EFE9; box-shadow: 0 0 0 3px rgba(38, 239, 233, 0.3); }
 
+@keyframes sfDrawerIn {
+  from { opacity: 0.92; transform: translateX(28px); }
+  to { opacity: 1; transform: translateX(0); }
+}
 .copilot-drawer {
   position: fixed; top: 0; right: 0; bottom: 0; z-index: 70;
   width: min(460px, 100vw);
   background: var(--bg-surface); border-left: 1px solid var(--border-strong);
   box-shadow: var(--shadow-lg);
   display: flex; flex-direction: column;
-  transform: translateX(100%); transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-.copilot-drawer.open { transform: translateX(0); }
+.copilot-drawer.open { animation: sfDrawerIn 190ms cubic-bezier(0.22, 1, 0.36, 1); }
 .drawer-head {
   padding: 11px 14px; background: var(--bg-elevated); border-bottom: 1px solid var(--border);
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
@@ -478,7 +481,7 @@
 .assistant-review::backdrop { background: rgba(0, 0, 51, 0.54); backdrop-filter: blur(3px); }
 
 /* Toast Stack */
-.toast-stack { position: fixed; top: 68px; right: 18px; z-index: 120; display: grid; gap: 8px; pointer-events: none; }
+.toast-stack { position: fixed; bottom: 20px; left: 20px; z-index: 120; display: grid; gap: 8px; pointer-events: none; }
 .toast { background: var(--cog-navy); color: #FFFFFF; padding: 8px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 600; box-shadow: var(--shadow-md); }
 [data-theme="dark"] .toast { background: #26EFE9; color: #000033; }
 

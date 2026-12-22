@@ -28,13 +28,13 @@
 
     <nav class="sf-nav-actions" aria-label="Primary actions">
       <span class="badge badge-cyan hide-md">MCP Live</span>
-      <button type="button" id="sf-bag-btn" class="btn btn-secondary btn-sm sf-bag-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="sf-bag-drawer" title="View saved cohort holds">
+      <button type="button" id="sf-bag-btn" class="btn btn-secondary btn-sm sf-bag-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="sf-bag-drawer" title="Open Reservations Bag" aria-label="Open Reservations Bag">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
           <path d="M3 6h18" />
           <path d="M16 10a4 4 0 0 1-8 0" />
         </svg>
-        <span class="hide-sm">Holds</span>
+        <span class="hide-sm">Bag</span>
         <span id="sf-bag-count" class="sf-bag-count" hidden>0</span>
       </button>
       <button type="button" id="sf-vault-btn" class="btn btn-secondary btn-sm sf-vault-btn" aria-label="API Key Settings" title="Manage API key and live models">
@@ -259,7 +259,7 @@
   <div id="sf-copilot-backdrop" class="copilot-backdrop" hidden></div>
 
   <!-- Slide-Over AG-UI Copilot Drawer -->
-  <aside id="sf-copilot-drawer" class="copilot-drawer" aria-label="SkillForge AG-UI Copilot" aria-hidden="true">
+  <aside id="sf-copilot-drawer" class="copilot-drawer" aria-label="SkillForge AG-UI Copilot" aria-hidden="true" hidden>
     <div class="drawer-head">
       <div class="drawer-title-wrap">
         <canvas id="sf-drawer-orb" aria-hidden="true"></canvas>

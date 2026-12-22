@@ -273,6 +273,7 @@ export class AssistantMount {
     const backdrop = document.querySelector("#sf-copilot-backdrop");
     const fab = document.querySelector("#sf-copilot-fab");
     if (!drawer) return;
+    drawer.hidden = !open;
     drawer.classList?.toggle?.("open", open);
     drawer.setAttribute?.("aria-hidden", String(!open));
     if (backdrop) backdrop.hidden = !open;
@@ -653,12 +654,15 @@ export class AssistantMount {
     AssistantMount.busyBar?.setBusy(false);
 
     if (turnError && !finalResult) {
+      const alreadyRendered = AssistantMount.aguiBus?.events?.slice(-6)?.some((e) => e.type === "RUN_ERROR");
       AssistantMount.threadView?.finishTurn(null, []);
-      AssistantMount.threadView?.appendAssistantCard({
-        title: "Request Failed",
-        tone: "error",
-        html: `<p class="agui-err-text">${escapeHtml(turnError)}</p>`,
-      });
+      if (!alreadyRendered) {
+        AssistantMount.threadView?.appendAssistantCard({
+          title: "Request Failed",
+          tone: "error",
+          html: `<p class="agui-err-text">${escapeHtml(turnError)}</p>`,
+        });
+      }
       if (status) status.textContent = "Ready · check API key or model";
       return;
     }
