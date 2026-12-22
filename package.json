@@ -16,6 +16,8 @@
     "test:skillforge": "node --test \"apps/skillforge-academy/tests/*.test.mjs\"",
     "test:desk": "node --test \"apps/arbitermesh-desk/tests/*.test.mjs\"",
     "test": "node scripts/run_tests.mjs",
+    "evals": "node evals/agent_evals.mjs",
+    "evals:live": "node evals/agent_evals.mjs --live",
     "serve:dual": "node scripts/serve_dual.mjs"
   },
   "engines": {

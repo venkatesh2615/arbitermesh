@@ -17,3 +17,5 @@ jobs:
         run: node scripts/build_all.mjs --check
       - name: Run unit, integration, and MCP tests
         run: node scripts/run_tests.mjs
+      - name: Run multi-agent safety, memory & trajectory evals
+        run: npm run evals
