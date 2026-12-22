@@ -139,6 +139,17 @@
         <div id="mcp-endpoint-note" class="policy-box">External agents may verify quotes via Streamable HTTP MCP 2025-06-18 at /mcp or via bridge/action-bridge.html.</div>
       </div>
     </section>
+
+    <section class="sf-section-card" aria-labelledby="sf-runtime-heading">
+      <h2 id="sf-runtime-heading">Neuro SAN Runtime &amp; Conformance Console</h2>
+      <p class="small muted" style="margin:0 0 12px;">Untouched reference runtime/ mount for direct Stage 1 conformance checks and BYOK diagnostics.</p>
+      <div id="agent-app" class="runtime-audit-mount">
+        <div data-ns-slot="header"></div>
+        <div data-ns-slot="chat"></div>
+        <div data-ns-slot="agents"></div>
+        <div data-ns-slot="settings"></div>
+      </div>
+    </section>
   </main>
 
   <!-- Floating Right-Side Copilot Toggle -->
@@ -197,15 +208,6 @@
       </div>
     </div>
 
-    <!-- Cleanly tucked compatibility mount preserving untouched runtime/ -->
-    <div id="sf-compat-details" class="compat-details" aria-hidden="true">
-      <div id="agent-app">
-        <div data-ns-slot="header"></div>
-        <div data-ns-slot="chat"></div>
-        <div data-ns-slot="agents"></div>
-        <div data-ns-slot="settings"></div>
-      </div>
-    </div>
   </aside>
 
   <!-- Syllabus Detail Dialog -->

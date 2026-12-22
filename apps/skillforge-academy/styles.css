@@ -248,11 +248,11 @@
 .chip-btn:hover { border-color: var(--cog-blue); background: var(--brand-soft); }
 .drawer-composer-wrap { padding: 10px 12px 8px; border-top: 1px solid var(--border); background: var(--bg-elevated); }
 
-/* Visually hidden host keeping untouched runtime/ available without junk under the composer */
-.compat-details {
-  position: fixed; width: 1px; height: 1px; overflow: hidden;
-  clip-path: inset(50%); white-space: nowrap; pointer-events: none;
-}
+/* Clean runtime/ mount inside lower Policies/Console section (zero clutter under Copilot composer!) */
+.runtime-audit-mount [data-ns-slot="header"],
+.runtime-audit-mount [data-ns-slot="agents"] { display: none; }
+.runtime-audit-mount .ns-chat { border: 1px solid var(--border) !important; border-radius: 12px !important; }
+.runtime-audit-mount .ns-msgs { max-height: 220px; overflow-y: auto; }
 
 /* Syllabus & Confirmation Dialogs */
 .sf-dialog, .assistant-review {

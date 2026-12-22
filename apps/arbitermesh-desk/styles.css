@@ -242,11 +242,11 @@ table.matrix { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .eval-item { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--border); background: var(--bg-elevated); }
 .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
 
-/* Visually hidden host keeping untouched runtime/ available ONLY without UI clutter */
-.runtime-compat-host {
-  position: fixed; width: 1px; height: 1px; overflow: hidden;
-  clip-path: inset(50%); white-space: nowrap; pointer-events: none;
-}
+/* Clean runtime/ mount inside Receipts & Audit tab (zero clutter under AI composer!) */
+.runtime-audit-mount [data-ns-slot="header"],
+.runtime-audit-mount [data-ns-slot="agents"] { display: none; }
+.runtime-audit-mount .ns-chat { border: 1px solid var(--border) !important; border-radius: 12px !important; }
+.runtime-audit-mount .ns-msgs { max-height: 220px; overflow-y: auto; }
 
 .toast-stack { position: fixed; top: 70px; right: 20px; z-index: 120; display: grid; gap: 8px; pointer-events: none; }
 .toast { background: var(--cog-navy); color: #FFFFFF; padding: 9px 15px; border-radius: 999px; font-size: 12.5px; font-weight: 600; box-shadow: var(--shadow-md); }

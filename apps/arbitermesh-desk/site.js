@@ -356,7 +356,10 @@ export class AssistantMount {
       App.page?.recordConsent(info, "allow");
       return true;
     }
-    if (AssistantMount.threadView) {
+    // Only show inline chat HITL card when #view-deals is active; otherwise use native modal dialog
+    // so visitors (and conformance checks) on Receipts & Audit always see Allow/Decline clearly.
+    const dealsVisible = !document.querySelector("#view-deals")?.classList.contains("view-hidden");
+    if (AssistantMount.threadView && dealsVisible) {
       const ok = await AssistantMount.threadView.appendHitlGate({
         title: `Contact ${info?.peerLabel || "partner site"}?`,
         subtitle: "Cross-origin read-only discovery via Open Agentic Web consent boundary.",
@@ -411,7 +414,8 @@ export class AssistantMount {
     if (own && Object.hasOwn(AssistantMount.DIALOGS, items[0].action)) {
       const content = AssistantMount.dialogContent(items[0]);
       if (content.refusal) throw new Error(content.refusal);
-      if (AssistantMount.threadView) {
+      const dealsVisible = !document.querySelector("#view-deals")?.classList.contains("view-hidden");
+      if (AssistantMount.threadView && dealsVisible) {
         return AssistantMount.threadView.appendHitlGate({
           title: content.copy.title,
           subtitle: content.copy.sentence,

@@ -27,7 +27,7 @@
 
     <nav class="am-tabs" aria-label="Views">
       <button type="button" id="tab-deals" class="am-tab active" aria-pressed="true">Courses &amp; Deals</button>
-      <button type="button" id="tab-audit" class="am-tab" aria-pressed="false">Receipts &amp; Audit</button>
+      <button type="button" id="tab-audit" class="am-tab" aria-pressed="false" aria-controls="view-audit">Receipts &amp; Audit</button>
     </nav>
 
     <div class="am-top-actions">
@@ -270,15 +270,22 @@
       </div>
       <div id="eval-results" class="eval-list"></div>
     </div>
-  </section>
 
-  <!-- Untouched runtime/ mounted cleanly out of sight (ZERO clutter under AI composer!) -->
-  <div id="agent-app" class="runtime-compat-host" aria-hidden="true">
-    <div data-ns-slot="header"></div>
-    <div data-ns-slot="chat"></div>
-    <div data-ns-slot="agents"></div>
-    <div data-ns-slot="settings"></div>
-  </div>
+    <div class="surface-card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">Neuro SAN Browser Runtime Console</h2>
+          <p class="card-sub">Untouched reference runtime/ mount for Open Agentic Web Stage 1 conformance and direct BYOK diagnostics.</p>
+        </div>
+      </div>
+      <div id="agent-app" class="runtime-audit-mount">
+        <div data-ns-slot="header"></div>
+        <div data-ns-slot="chat"></div>
+        <div data-ns-slot="agents"></div>
+        <div data-ns-slot="settings"></div>
+      </div>
+    </div>
+  </section>
 
   <div id="toast-stack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
 
