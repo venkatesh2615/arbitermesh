@@ -126,7 +126,7 @@ export class AssistantMount {
       defaultTitle: "New deal chat",
     });
 
-    AssistantMount.orb = mountNeuralOrb(document.querySelector("#ai-orb"), { size: 34, state: "idle" });
+    AssistantMount.orb = mountNeuralOrb(document.querySelector("#ai-orb"), { size: 24, state: "idle" });
     AssistantMount.bindPanelShell();
     AssistantMount.bindDragAndDrop();
 
@@ -369,6 +369,7 @@ export class AssistantMount {
     const panel = document.querySelector("#ai-panel");
     const backdrop = document.querySelector("#ai-backdrop");
     layout?.classList.remove("ai-collapsed");
+    document.body?.classList?.remove("ai-collapsed");
     panel?.classList.add("mobile-open");
     if (typeof window !== "undefined" && window.innerWidth <= 1080 && backdrop) backdrop.hidden = false;
     document.querySelector("#toggle-ai-btn")?.setAttribute("aria-expanded", "true");
@@ -393,7 +394,8 @@ export class AssistantMount {
         toggleBtn?.setAttribute("aria-expanded", String(next));
         fabBtn?.setAttribute("aria-expanded", String(next));
       } else {
-        const collapsed = layout?.classList.toggle("ai-collapsed");
+        const collapsed = document.body?.classList?.toggle("ai-collapsed");
+        layout?.classList.toggle("ai-collapsed", Boolean(collapsed));
         toggleBtn?.setAttribute("aria-expanded", String(!collapsed));
       }
     };
@@ -473,8 +475,8 @@ export class AssistantMount {
     const topDot = document.querySelector("#top-keys-dot");
     const topLabel = document.querySelector("#top-keys-label");
     if (topDot) topDot.className = `agui-dot ${readyCount ? "emerald" : "amber"}`;
-    // Keep whole-word "API Key" matching conformance SETTINGS_WORDS.
-    if (topLabel) topLabel.textContent = readyCount ? `API Key (${readyCount})` : "API Key";
+    // Keep exact whole-word "API Key" label for conformance SETTINGS_WORDS.
+    if (topLabel) topLabel.textContent = "API Key";
 
     const mLabel = document.querySelector("#model-label");
     const mDot = document.querySelector("#model-dot");

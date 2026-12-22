@@ -375,10 +375,10 @@ body {
   box-shadow: 0 0 0 3px var(--brand-soft);
 }
 .composer-textarea {
-  width: 100%; min-height: 44px; max-height: 140px; resize: none;
+  width: 100%; min-height: 36px; max-height: 126px; resize: none;
   border: 0; background: transparent; color: var(--text);
-  font-family: inherit; font-size: 13.5px; line-height: 1.5; outline: none;
-  padding: 2px 4px;
+  font-family: inherit; font-size: 13.5px; line-height: 1.45; outline: none;
+  padding: 1px 2px;
 }
 .composer-textarea::placeholder { color: var(--text-muted); }
 .composer-toolbar {
@@ -387,9 +387,9 @@ body {
 .composer-left, .composer-right { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .composer-model-btn {
   display: inline-flex; align-items: center; gap: 6px;
-  height: 30px; padding: 0 10px; border-radius: 999px;
+  height: 28px; padding: 0 9px; border-radius: 999px;
   border: 1px solid var(--border); background: var(--bg-elevated);
-  color: var(--text); font-family: inherit; font-size: 12px; font-weight: 600;
+  color: var(--text); font-family: inherit; font-size: 11.5px; font-weight: 600;
   cursor: pointer; max-width: 210px; white-space: nowrap;
 }
 .composer-model-btn:hover { border-color: var(--cog-blue); background: var(--brand-soft); }
@@ -405,7 +405,7 @@ body {
 }
 .composer-icon-btn:hover { background: var(--bg-inset); color: var(--text); }
 .composer-send-btn {
-  width: 34px; height: 34px; border-radius: 999px; border: 0;
+  width: 30px; height: 30px; border-radius: 999px; border: 0;
   background: var(--cog-navy); color: #FFFFFF;
   display: grid; place-items: center; cursor: pointer; flex-shrink: 0;
   transition: transform 120ms, background 140ms;

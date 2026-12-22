@@ -260,27 +260,22 @@
 
   <!-- Slide-Over AG-UI Copilot Drawer -->
   <aside id="sf-copilot-drawer" class="copilot-drawer" aria-label="SkillForge AG-UI Copilot" aria-hidden="true" hidden>
-    <div class="drawer-head">
-      <div class="drawer-title-wrap">
+    <div class="drawer-head sf-unified-head">
+      <div class="drawer-title-wrap sf-thread-anchor">
         <canvas id="sf-drawer-orb" aria-hidden="true"></canvas>
-        <div>
-          <strong class="drawer-title">SkillForge Copilot</strong>
-          <span id="assistant-status" class="small muted" role="status" aria-live="polite">Initializing SkillForge AI…</span>
-        </div>
+        <button type="button" id="sf-thread-history-btn" class="sf-thread-title-btn" aria-haspopup="menu" aria-expanded="false" title="Browse chat history">
+          <span id="sf-thread-title" class="sf-thread-title-text">New chat</span>
+          <span aria-hidden="true">▾</span>
+        </button>
+        <span id="assistant-status" class="sr-only" role="status" aria-live="polite">Initializing SkillForge AI…</span>
+        <div id="sf-thread-popover" class="sf-thread-popover-wrap" hidden></div>
       </div>
-      <button type="button" id="sf-drawer-close" class="icon-btn" aria-label="Close Copilot drawer">✕</button>
-    </div>
-
-    <div class="sf-thread-strip">
-      <button type="button" id="sf-thread-history-btn" class="sf-thread-title-btn" aria-haspopup="menu" aria-expanded="false" title="Browse chat history">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-        </svg>
-        <span id="sf-thread-title" class="sf-thread-title-text">New chat</span>
-        <span aria-hidden="true">▾</span>
-      </button>
-      <button type="button" id="sf-header-new-chat-btn" class="btn btn-secondary btn-xs" title="Archive current chat and start fresh">+ New Chat</button>
-      <div id="sf-thread-popover" class="sf-thread-popover-wrap" hidden></div>
+      <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+        <button type="button" id="sf-header-new-chat-btn" class="icon-btn" style="height:28px;min-width:28px;padding:0;" title="New chat (archives current)" aria-label="New chat">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <button type="button" id="sf-drawer-close" class="icon-btn" style="height:28px;min-width:28px;padding:0;" aria-label="Close Copilot drawer">✕</button>
+      </div>
     </div>
 
     <div id="sf-drawer-welcome" class="drawer-welcome">
@@ -316,7 +311,6 @@
                 <path d="M9.5 2.5h5" />
               </svg>
             </button>
-            <button type="button" id="sf-new-chat-btn" class="composer-icon-btn" title="New chat" aria-label="New chat">+</button>
             <button type="button" id="sf-send-btn" data-agent-check="send" class="composer-send-btn" aria-label="Send message">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
             </button>

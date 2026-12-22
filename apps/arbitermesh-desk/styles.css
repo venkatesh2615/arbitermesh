@@ -1,14 +1,20 @@
-/* ArbiterMesh v5 — Viewport-Locked Deal Studio + Receipts & Audit */
+/* ArbiterMesh v5 — Full-Height Docked AI Pane + Zero-Scroll Deal Studio */
 @import url("./vendor/ag-ui-kit/ag-ui.css");
 
-/* Top Navigation Bar */
+:root { --ai-pane-w: clamp(396px, 31vw, 456px); }
+body.ai-collapsed { --ai-pane-w: 0px; }
+
+/* Slim Left-Stage Top Navigation Bar (Right AI Pane runs full 100dvh!) */
 .am-topbar {
   position: sticky; top: 0; z-index: 40;
-  height: 58px; padding: 0 20px;
+  height: 48px; padding: 0 18px;
+  width: calc(100% - var(--ai-pane-w));
   background: var(--bg-glass); backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--border);
-  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  transition: width 180ms ease;
 }
+body:not(.ai-collapsed) #toggle-ai-btn { display: none; }
 .am-brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); flex-shrink: 0; }
 .am-mark {
   width: 34px; height: 34px; border-radius: 10px;
@@ -105,20 +111,17 @@
 
 .view-hidden { display: none !important; }
 
-/* Desktop Viewport-Locked Zero-Scroll Split Workspace */
+/* Desktop Viewport-Locked Zero-Scroll Left Stage + Full-Height Right AI Pane */
 .deals-layout {
-  width: 100%;
-  max-width: 1680px;
-  margin: 0 auto;
-  height: calc(100dvh - 58px);
+  width: calc(100% - var(--ai-pane-w));
+  margin: 0;
+  height: calc(100dvh - 48px);
   overflow: hidden;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(388px, 446px);
-  gap: 14px;
+  display: block;
   padding: 12px 16px;
+  transition: width 180ms ease;
 }
-.deals-layout.ai-collapsed { grid-template-columns: 1fr; }
-.deals-layout.ai-collapsed .ai-panel { display: none; }
+body.ai-collapsed .ai-panel { display: none; }
 
 .left-stage {
   display: flex;
@@ -284,48 +287,48 @@
 .dv-vendor-name { font-size: 12.5px !important; font-family: var(--font-sans) !important; padding-top: 2px; }
 .deal-actions-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
-/* Right Pinned Full-Height Deal Copilot Panel (NO sticky inside viewport-locked grid!) */
+/* Full-Height Right-Edge Docked Deal Copilot (100dvh — zero topbar wasted above chat!) */
 .ai-panel {
-  position: relative;
-  height: 100%;
+  position: fixed;
+  top: 0; right: 0; bottom: 0;
+  width: var(--ai-pane-w);
+  height: 100dvh;
   min-height: 0;
-  background: var(--bg-surface); border: 1px solid var(--border-strong);
-  border-radius: 14px; box-shadow: var(--shadow-md);
+  z-index: 45;
+  background: var(--bg-surface);
+  border: 0;
+  border-left: 1px solid var(--border-strong);
+  border-radius: 0;
+  box-shadow: none;
   display: flex; flex-direction: column; overflow: hidden;
 }
 .ai-panel-head {
-  padding: 9px 12px; background: var(--bg-elevated); border-bottom: 1px solid var(--border);
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  height: 48px; padding: 0 10px;
+  background: var(--bg-elevated); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
   flex-shrink: 0;
 }
-.ai-head-identity { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.ai-head-title { font-size: 13.5px; display: block; line-height: 1.15; }
-.ai-head-status { display: block; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
-.ai-head-controls { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-.ai-close-icon { height: 28px; min-width: 28px; padding: 0; }
-
-/* Multi-Thread Chat Header Strip */
-.ai-thread-strip {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--bg-surface);
-  flex-shrink: 0;
-}
-.ai-thread-anchor { position: relative; min-width: 0; flex: 1 1 auto; }
-.ai-thread-picker-btn {
-  max-width: 100%; height: 28px; padding: 0 9px; border-radius: 8px;
-  border: 1px solid var(--border); background: var(--bg-elevated); color: var(--text);
-  display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
-  font-family: inherit; font-size: 12px; font-weight: 600;
-}
-.ai-thread-picker-btn:hover { border-color: var(--border-strong); background: var(--bg-inset); }
-.ai-thread-title-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
-.ai-new-thread-btn {
-  height: 28px; padding: 0 10px; border-radius: 999px; flex-shrink: 0;
+.ai-head-left { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1 1 auto; }
+.ai-head-controls { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.ai-head-icon { height: 26px; min-width: 26px; padding: 0; border-radius: 7px; }
+.ai-panel-head .mode-toggle button { padding: 3px 7px; font-size: 11px; }
+.ai-keys-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 26px; padding: 0 8px; border-radius: 999px;
   border: 1px solid var(--border-strong); background: var(--bg-surface); color: var(--text);
-  display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
-  font-family: inherit; font-size: 11.5px; font-weight: 600; white-space: nowrap;
+  font-family: inherit; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap;
 }
-.ai-new-thread-btn:hover { border-color: var(--cog-blue); background: var(--brand-soft); color: var(--brand-accent); }
+.ai-keys-pill:hover { border-color: var(--cog-blue); background: var(--brand-soft); }
+
+.ai-thread-anchor { position: relative; min-width: 0; }
+.ai-thread-picker-btn {
+  max-width: 100%; height: 28px; padding: 0 8px; border-radius: 8px;
+  border: 1px solid transparent; background: transparent; color: var(--text);
+  display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
+  font-family: inherit; font-size: 12.5px; font-weight: 700; min-width: 0;
+}
+.ai-thread-picker-btn:hover { border-color: var(--border); background: var(--bg-inset); }
+.ai-thread-title-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 155px; }
 
 .ai-floating-popover { position: absolute; z-index: 95; }
 .ai-thread-pop-pos { top: calc(100% + 6px); left: 0; }
@@ -353,16 +356,16 @@
 }
 .chip-btn:hover { border-color: var(--cog-blue); background: var(--brand-soft); }
 
-/* Pinned Composer Footer */
+/* Pinned Compact Composer Footer */
 .ai-composer-wrap {
-  padding: 10px 11px 11px; border-top: 1px solid var(--border);
+  padding: 8px 10px 9px; border-top: 1px solid var(--border);
   background: var(--bg-elevated); flex-shrink: 0; position: relative;
 }
 .composer-usage-btn {
   display: inline-flex; align-items: center; gap: 4px;
-  height: 30px; padding: 0 9px; border-radius: 999px;
+  height: 28px; padding: 0 8px; border-radius: 999px;
   border: 1px solid var(--border); background: transparent; color: var(--text-secondary);
-  font-family: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+  font-family: inherit; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap;
 }
 .composer-usage-btn:hover { border-color: var(--border-strong); background: var(--bg-inset); color: var(--text); }
 
@@ -378,8 +381,12 @@
 }
 [data-theme="dark"] .am-mobile-fab { background: #26EFE9; color: #000033; }
 
-/* Audit View (Independent Scrollable Secondary Tab) */
-.audit-wrap { max-width: 1260px; margin: 0 auto; padding: 20px 22px 60px; display: grid; gap: 18px; }
+/* Audit View (Sits cleanly beside docked AI pane!) */
+.audit-wrap {
+  width: calc(100% - var(--ai-pane-w));
+  max-width: 1260px; margin: 0;
+  padding: 18px 22px 60px; display: grid; gap: 18px;
+}
 .surface-card { background: var(--bg-surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; box-shadow: var(--shadow-xs); min-width: 0; }
 .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
 .card-title { margin: 0; font-size: 15px; font-weight: 700; }
@@ -431,7 +438,7 @@ table.matrix { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .eval-item { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--border); background: var(--bg-elevated); }
 .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
 
-.toast-stack { position: fixed; top: 68px; right: 20px; z-index: 120; display: grid; gap: 8px; pointer-events: none; }
+.toast-stack { position: fixed; bottom: 18px; left: 18px; z-index: 120; display: grid; gap: 8px; pointer-events: none; }
 .toast { background: var(--cog-navy); color: #FFFFFF; padding: 9px 15px; border-radius: 999px; font-size: 12.5px; font-weight: 600; box-shadow: var(--shadow-md); }
 [data-theme="dark"] .toast { background: #26EFE9; color: #000033; }
 
@@ -454,14 +461,17 @@ table.matrix { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 
 /* Tablet & Mobile Responsive Layout */
 @media (max-width: 1080px) {
-  .deals-layout {
+  .am-topbar { width: 100%; }
+  .deals-layout, .audit-wrap {
+    width: 100%;
     height: auto;
     overflow: visible;
-    grid-template-columns: 1fr;
     padding: 12px 14px 92px;
   }
   .left-stage { height: auto; overflow: visible; padding-right: 0; }
+  body:not(.ai-collapsed) #toggle-ai-btn { display: inline-flex; }
   .ai-panel {
+    display: flex !important;
     position: fixed; top: 0; right: 0; bottom: 0; z-index: 70;
     width: min(448px, 100%); height: 100dvh; border-radius: 0;
     transform: translateX(100%); transition: transform 220ms ease;

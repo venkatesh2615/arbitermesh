@@ -94,7 +94,7 @@ export class AssistantMount {
     AssistantMount.bindDrawerShell();
     AssistantMount.bindModeToggle();
     mountNeuralOrb(document.querySelector("#sf-hero-orb"), { size: 112, state: "idle" });
-    AssistantMount.drawerOrb = mountNeuralOrb(document.querySelector("#sf-drawer-orb"), { size: 34, state: "idle" });
+    AssistantMount.drawerOrb = mountNeuralOrb(document.querySelector("#sf-drawer-orb"), { size: 24, state: "idle" });
 
     AssistantMount.aguiBus = new AgUiEventBus({ frontAgent: "skillforge_concierge" });
     AssistantMount.threadView = new AgUiThreadView({

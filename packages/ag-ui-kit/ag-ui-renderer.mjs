@@ -1441,11 +1441,13 @@ export function mountLiveFlowStrip(container, eventBus) {
   const steps = new Map();
 
   const renderIdle = () => {
-    container.innerHTML = `<div class="lf-idle"><span class="agui-dot emerald"></span><span>Ready · Drag a course or ask below to see live multi-agent execution</span></div>`;
+    container.innerHTML = "";
+    container.hidden = true;
   };
 
   const renderSteps = () => {
     if (!steps.size) { renderIdle(); return; }
+    container.hidden = false;
     const nodes = [...steps.values()].map((s) => {
       const tools = s.tools.length ? `<div class="lf-tools">${s.tools.map((t) => `<span>${escapeHtml(t)}</span>`).join("")}</div>` : "";
       const dur = s.durationMs !== null ? `${s.durationMs}ms` : s.status === "running" ? "Live…" : "";

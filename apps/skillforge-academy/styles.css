@@ -399,11 +399,12 @@
 }
 .copilot-drawer.open { animation: sfDrawerIn 190ms cubic-bezier(0.22, 1, 0.36, 1); }
 .drawer-head {
-  padding: 11px 14px; background: var(--bg-elevated); border-bottom: 1px solid var(--border);
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  height: 48px; padding: 0 12px; background: var(--bg-elevated); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
 }
-.drawer-title-wrap { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.drawer-title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; position: relative; flex: 1 1 auto; }
 .drawer-title { font-size: 14px; display: block; line-height: 1.2; }
+.sf-unified-head .sf-thread-popover-wrap { top: calc(100% + 10px); left: -4px; right: auto; width: min(320px, calc(100vw - 24px)); }
 
 /* Multi-Thread Chat Header Strip */
 .sf-thread-strip {

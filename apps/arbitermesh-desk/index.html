@@ -31,10 +31,6 @@
     </nav>
 
     <div class="am-top-actions">
-      <button type="button" id="topbar-keys-btn" class="btn btn-secondary btn-sm" aria-label="API Key Settings" aria-haspopup="dialog" aria-controls="provider-vault-dialog">
-        <span id="top-keys-dot" class="agui-dot amber" aria-hidden="true"></span>
-        <span id="top-keys-label">API Key</span>
-      </button>
       <button type="button" id="theme-toggle-btn" class="icon-btn" aria-label="Toggle light/dark theme" aria-pressed="false">
         <span id="theme-icon" aria-hidden="true">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
@@ -163,41 +159,35 @@
         </div>
       </div>
 
+      <!-- Single Sleek 46px Docked Header: Orb + Thread History + Mode + API Key + New Chat + Close -->
       <div class="ai-panel-head">
-        <div class="ai-head-identity">
+        <div class="ai-thread-anchor ai-head-left">
           <canvas id="ai-orb" aria-hidden="true"></canvas>
-          <div style="min-width:0;">
-            <strong class="ai-head-title">Deal Copilot</strong>
-            <span id="assistant-status" class="small muted ai-head-status" role="status" aria-live="polite">Ready</span>
-          </div>
+          <button type="button" id="thread-history-btn" class="ai-thread-picker-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="thread-history-popover" title="Switch or manage chat history">
+            <span id="active-thread-title" class="ai-thread-title-label">New deal chat</span>
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <span id="assistant-status" class="sr-only" role="status" aria-live="polite">Ready</span>
+          <div id="thread-history-popover" class="ai-floating-popover ai-thread-pop-pos" hidden></div>
         </div>
         <div class="ai-head-controls">
           <div class="mode-toggle" role="group" aria-label="Agent autonomy mode">
-            <button type="button" id="mode-assisted" class="active" title="Asks before cross-origin partner calls and irreversible commits">Assisted</button>
-            <button type="button" id="mode-auto" title="Auto-runs read-only partner scouting; still requires confirmation to commit">Auto Scout</button>
+            <button type="button" id="mode-assisted" class="active" title="Asks before cross-origin partner calls and irreversible commits">Ask</button>
+            <button type="button" id="mode-auto" title="Auto-runs read-only partner scouting; still requires confirmation to commit">Auto</button>
           </div>
-          <button type="button" id="ai-close-btn" class="icon-btn ai-close-icon" aria-label="Hide AI panel">✕</button>
-        </div>
-      </div>
-
-      <!-- Multi-Thread Chat Header Strip -->
-      <div class="ai-thread-strip">
-        <div class="ai-thread-anchor">
-          <button type="button" id="thread-history-btn" class="ai-thread-picker-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="thread-history-popover">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-            <span id="active-thread-title" class="ai-thread-title-label">New deal chat</span>
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          <button type="button" id="topbar-keys-btn" class="ai-keys-pill" aria-label="API Key Settings" aria-haspopup="dialog" aria-controls="provider-vault-dialog" title="API Keys & Live Models">
+            <span id="top-keys-dot" class="agui-dot amber" aria-hidden="true"></span>
+            <span id="top-keys-label">API Key</span>
           </button>
-          <div id="thread-history-popover" class="ai-floating-popover ai-thread-pop-pos" hidden></div>
+          <button type="button" id="new-chat-header-btn" class="icon-btn ai-head-icon" title="New chat (archives current)" aria-label="New chat">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+          <button type="button" id="ai-close-btn" class="icon-btn ai-head-icon" aria-label="Hide AI panel">✕</button>
         </div>
-        <button type="button" id="new-chat-header-btn" class="ai-new-thread-btn" title="Start a new chat (archives current)">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-          <span>New Chat</span>
-        </button>
       </div>
 
-      <!-- Live Event-Driven Multi-Agent Flow Strip -->
-      <div id="live-flow-strip" class="live-flow-strip" aria-live="polite"></div>
+      <!-- Live Event-Driven Multi-Agent Flow Strip (hidden when idle!) -->
+      <div id="live-flow-strip" class="live-flow-strip" aria-live="polite" hidden></div>
 
       <!-- Scrollable Conversation Viewport -->
       <div class="ai-scroll-body">
@@ -233,9 +223,8 @@
               </button>
             </div>
             <div class="composer-right">
-              <button type="button" id="new-chat-btn" class="composer-icon-btn" title="New conversation" aria-label="New conversation">+</button>
               <button type="button" id="send-btn" data-agent-check="send" class="composer-send-btn" aria-label="Send message">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
               </button>
             </div>
           </div>
