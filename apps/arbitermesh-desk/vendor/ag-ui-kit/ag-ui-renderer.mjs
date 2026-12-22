@@ -1293,6 +1293,7 @@ export class AgUiThreadView {
     }
 
     if (ev.type === AG_UI_EVENTS.TOOL_CALL_START) {
+      this._removeSkeleton();
       this.onWelcomeToggle(false);
       this.onOrbState("tool");
       const tName = String(ev.toolCallName || "tool");
