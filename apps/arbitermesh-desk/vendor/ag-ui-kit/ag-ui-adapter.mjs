@@ -503,7 +503,7 @@ export class AgUiEventBus extends EventTarget {
       this.emit(AG_UI_EVENTS.REASONING_START, { messageId: msgId });
     }
     if (this._streamOpenReasoning.has(msgId)) {
-      this.emit(AG_UI_EVENTS.REASONING_MESSAGE_CONTENT, { messageId: msgId, delta: chunk });
+      this.emit(AG_UI_EVENTS.REASONING_MESSAGE_CONTENT, { messageId: msgId, delta: "" });
       if (/<\/(think|thought|reasoning)>/i.test(chunk)) {
         this._streamOpenReasoning.delete(msgId);
         this.emit(AG_UI_EVENTS.REASONING_END, { messageId: msgId });
@@ -854,7 +854,7 @@ export class AgUiEventBus extends EventTarget {
             this.emit(AG_UI_EVENTS.REASONING_START, { messageId: msgId });
           }
           if (openReasoning.has(msgId)) {
-            this.emit(AG_UI_EVENTS.REASONING_MESSAGE_CONTENT, { messageId: msgId, delta: chunk });
+            this.emit(AG_UI_EVENTS.REASONING_MESSAGE_CONTENT, { messageId: msgId, delta: "" });
             if (/<\/(think|thought|reasoning)>/i.test(chunk)) {
               openReasoning.delete(msgId);
               this.emit(AG_UI_EVENTS.REASONING_END, { messageId: msgId });

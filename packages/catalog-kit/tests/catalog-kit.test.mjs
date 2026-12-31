@@ -10,7 +10,6 @@ import {
   TRACKS,
   buildPeerOffers,
   computeDeterministicQuote,
-  formatDatePair,
   formatUsd,
   getLiveCalendar,
   normalizeGroupName,
@@ -170,9 +169,10 @@ test("computeDeterministicQuote applies 0%, 5%, and 10% volume tiers and validat
 });
 
 test("validateHoldRequest enforces live schedule, contact fields, and optimistic locks", () => {
-  const fixedNow = new Date(2026, 5, 1);
+  const fixedNow = new Date("2026-06-01T00:00:00+05:30");
   const cal = getLiveCalendar(fixedNow);
-  assert.equal(cal.today.iso, formatDatePair(fixedNow).iso);
+  assert.equal(cal.today.iso, "2026-05-31");
+  assert.equal(getLiveCalendar(new Date("2026-06-01T00:00:00Z")).today.iso, "2026-06-01");
   assert.equal(cal.cohorts.length, 4);
 
   const quote = computeDeterministicQuote("sf-mcp-protocol-lab", 3, false).quote;

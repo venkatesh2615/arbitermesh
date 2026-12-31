@@ -1,3 +1,4 @@
+import {verifySupplierReceipt} from "./vendor/arbiter-kit/supplier.mjs";
 import {
   DeskEngine,
   SKILLFORGE_PROD_ORIGIN,
@@ -9,7 +10,7 @@ import {
   DIFFICULTY_LEVELS,
   OPEN_LICENSES,
   queryCourses,
-  formatUsd,
+  formatUsd, computePublicQuote,
 } from "./vendor/catalog-kit/index.mjs";
 import { defineArbiterBadge } from "./vendor/arbiter-kit/arbiter-badge.mjs";
 import { scanOutboundPayload } from "./vendor/arbiter-kit/sly-guard.mjs";
@@ -82,7 +83,7 @@ export class App {
     this.egressAudits = [];
     this.traceRef = null;
     this.tamperedPreview = null;
-    this.mcpStatusText = "MCP Ready";
+    this.mcpStatusText = "MCP not checked";
     this.activeGroup = "All";
     this.activeDifficulty = "All";
     this.activeSort = "featured";
@@ -116,20 +117,27 @@ export class App {
   }
 
   getPublicState(_slyData = {}, args = {}) {
+    if(this.purchase?.snapshot()?.mode)return {purchase:this.purchase.snapshot()};
     const facts = typeof document !== "undefined" ? App.factsIn(document) : {};
-    return this.engine.publicSnapshot(facts, {
+    const snapshot=this.engine.publicSnapshot(facts, {
       detail: args?.detail === "summary" ? "summary" : "research",
       includeCatalogIndex: args?.includeCatalogIndex !== false,
     });
+    const {trackId,seats}=this.engine.mandate;
+    const estimate=lab=>computePublicQuote(trackId,seats,lab).quote?.askDisplay;
+    delete snapshot.arbitration;
+    delete snapshot.shortlistedOfferId;
+    delete snapshot.vendorProfiles;
+    return {...snapshot,purchase:this.purchase?.snapshot(),catalogEstimate:{supplier:"SkillForge Academy",withLab:estimate(true),withoutLab:estimate(false),status:"Published totals only. No settlement or seat guarantee."}};
   }
 
   runArbiterReadOnly(args = {}, customVault = null) {
-    if (args.maxDeliveryDays !== undefined) this.engine.mandate.maxDeliveryDays = args.maxDeliveryDays;
-    if (args.requireOpenLicense !== undefined) this.engine.mandate.requireOpenLicense = Boolean(args.requireOpenLicense);
-    if (args.weightsBps && typeof args.weightsBps === "object") {
-      this.engine.mandate.weightsBps = { ...this.engine.mandate.weightsBps, ...args.weightsBps };
-    }
-    const arb = this.engine.recompute(customVault);
+    const draft = new DeskEngine();
+    draft.mandate = { ...this.engine.mandate, maxDeliveryDays: args.maxDeliveryDays ?? this.engine.mandate.maxDeliveryDays,
+      requireOpenLicense:args.requireOpenLicense ?? this.engine.mandate.requireOpenLicense,
+      weightsBps:{...this.engine.mandate.weightsBps,...args.weightsBps} };
+    draft.privateVault={...this.engine.privateVault};
+    const arb = draft.recompute(customVault);
     const includeSensitivity = args.includeSensitivity !== false;
     const sensitivity = includeSensitivity ? this.engine.analyzeSensitivity(args, customVault) : null;
     this.aguiBus.emitStateDelta({ version: this.engine.version, winner: arb.winner?.offerId || null });
@@ -151,17 +159,20 @@ export class App {
   }
 
   stageShortlist(args = {}) {
+    if(this.purchase?.locked())return {ok:false,reason:"Pending supplier operation"};
     const res = this.engine.stageShortlist(args);
+    if(res.ok)this.onSelection?.();
     this.aguiBus.emitStateDelta({ version: this.engine.version, shortlist: res.shortlist || null });
     this.render();
     return res;
   }
 
   checkCommit(args) {
-    return this.engine.checkCommit(args);
+    return this.purchase ? this.purchase.check(args) : this.engine.checkCommit(args);
   }
 
   async commitDeal(args, slyData = {}) {
+    if (this.purchase) return this.purchase.commit(args);
     const res = await this.engine.commitAgreement(args, slyData);
     this.tamperedPreview = null;
     if (res.ok) {
@@ -174,17 +185,16 @@ export class App {
   }
 
   selectCourse(courseId, askAi = false) {
+    if(this.purchase?.locked())return;
     const course = COURSES.find((c) => c.id === courseId);
     if (!course) return;
     this.engine.mandate.trackId = course.id;
     this.engine.mandate.skillforgeLiveQuote = null;
-    this.engine.privateVault.buyerCeilingCents = Math.max(
-      this.engine.privateVault.buyerCeilingCents,
-      course.askCents * this.engine.mandate.seats
-    );
+
     this.engine.version += 1;
     this.engine.recompute();
     this.render();
+    this.onSelection?.();
     if (askAi && this.onAskCourse) {
       this.onAskCourse(course);
     } else {
@@ -201,6 +211,15 @@ export class App {
     el.textContent = message;
     stack.appendChild(el);
     setTimeout(() => el.remove(), 2600);
+  }
+
+  blocked(text,peer=false) {
+    const {buyerCeilingCents:c,costCenterCode:code}=this.engine.privateVault;
+    const normalized=text.normalize("NFKC").replaceAll(",","");
+    return (peer && !scanOutboundPayload(text,[c,code]).allowed) ||
+      normalized.includes(String(c)) || normalized.includes(String(c/100)) ||
+      (code && normalized.toLowerCase().includes(code.toLowerCase())) ||
+      /(?:budget|ceiling|cost.center|maximum|my limit)\D{0,16}\d/i.test(normalized);
   }
 
   recordConsent(info, decision) {
@@ -264,18 +283,26 @@ export class App {
     this.notify("Sample AG-UI deal trace recorded");
   }
 
-  async probeSkillForgeMcp() {
+  async probeSkillForgeMcp(selection = null) {
+    const requested = selection || this.engine.mandate;
+    if(this.purchase?.locked())return {pass:false,detail:"Pending supplier operation"};
     const baseOrigin = getSkillForgeOrigin();
     this.engine.mandate.skillforgeOrigin = baseOrigin;
     try {
+      const requestedVersion = this.engine.version;
+      const signal=AbortSignal.timeout(12000);
       const initRes = await fetch(`${baseOrigin}/mcp`, {
+        signal,
         method: "POST",
         headers: { "Content-Type": "application/json", "MCP-Protocol-Version": "2025-06-18" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }),
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {protocolVersion:"2025-06-18",capabilities:{},clientInfo:{name:"ArbiterMesh",version:"1.0"}} }),
       });
       if (!initRes.ok) throw new Error(`HTTP ${initRes.status}`);
       const sid = initRes.headers.get("Mcp-Session-Id") || "";
+      const ready=await fetch(baseOrigin+"/mcp",{method:"POST",signal,headers:{"Content-Type":"application/json",Accept:"application/json, text/event-stream","MCP-Protocol-Version":"2025-06-18",...(sid?{"Mcp-Session-Id":sid}:{})},body:JSON.stringify({jsonrpc:"2.0",method:"notifications/initialized"})});
+      if(!ready.ok) throw Error("MCP setup failed");
       const callRes = await fetch(`${baseOrigin}/mcp`, {
+        signal,
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -290,9 +317,9 @@ export class App {
           params: {
             name: "compute_bundle_quote",
             arguments: {
-              trackId: this.engine.mandate.trackId,
-              seats: this.engine.mandate.seats,
-              includeSandboxAddon: this.engine.mandate.includeSandboxAddon,
+              trackId: requested.trackId,
+              seats: requested.seats,
+              includeSandboxAddon: requested.includeSandboxAddon,
             },
           },
         }),
@@ -308,7 +335,9 @@ export class App {
         }
       }
       const parsed = JSON.parse(rpcJson?.result?.content?.[0]?.text || "{}");
-      if (parsed.ok && parsed.quote) {
+      if (requestedVersion !== this.engine.version) throw Error("Requirements changed");
+      if (parsed.ok && parsed.quote && parsed.quote.trackId===requested.trackId && parsed.quote.seats===requested.seats && parsed.quote.includeSandboxAddon===requested.includeSandboxAddon) {
+        if(selection)return {pass:true,detail:"SkillForge confirmed "+parsed.quote.askDisplay+" via MCP. No hold placed."};
         this.engine.mandate.skillforgeLiveQuote = parsed.quote;
         this.engine.recompute();
         this.mcpStatusText = `MCP Live · ${parsed.quote.askDisplay}`;
@@ -383,7 +412,7 @@ export class App {
     if (typeof document === "undefined") return;
     this.syncDynamicCatalogMeta();
     this.renderCourses();
-    this.renderActiveDeal();
+
     this.renderComparisonMatrix();
     this.renderParetoChart();
     this.renderReceiptCard();
@@ -511,13 +540,13 @@ export class App {
       const selBtn = document.createElement("button");
       selBtn.type = "button";
       selBtn.className = "btn btn-secondary btn-sm";
-      selBtn.textContent = isSelected ? "Selected" : "Select";
+      selBtn.textContent = isSelected ? "Review" : "Choose";
       selBtn.addEventListener("click", () => this.selectCourse(c.id, false));
 
       const aiBtn = document.createElement("button");
       aiBtn.type = "button";
       aiBtn.className = "btn btn-primary btn-sm";
-      aiBtn.textContent = "Get AI Deal";
+      aiBtn.textContent = "Ask agent";
       aiBtn.addEventListener("click", () => this.selectCourse(c.id, true));
 
       row.append(selBtn, aiBtn);
@@ -574,45 +603,6 @@ export class App {
     nav.appendChild(group);
   }
 
-  renderActiveDeal() {
-    const arb = this.engine.lastArbitration;
-    const w = arb?.winner;
-    const course = COURSES.find((c) => c.id === this.engine.mandate.trackId) || COURSES[0];
-    const setText = (sel, val) => { const el = document.querySelector(sel); if (el) el.textContent = val; };
-
-    setText("#deal-course-title", course.title);
-    setText("#deal-course-meta", `${this.engine.mandate.seats} seat(s) · ${course.deliveryDays}d SLA · ${course.license} · ${course.difficulty}${this.engine.mandate.includeSandboxAddon ? " · +30d Sandbox" : ""}`);
-    setText("#mcp-status-badge", this.mcpStatusText);
-    setText("#hero-sealed", formatUsd(this.engine.privateVault.buyerCeilingCents));
-
-    if (w) {
-      setText("#hero-best-price", w.settledDisplay);
-      setText("#hero-best-save", w.savingsDisplay);
-      setText("#dv-ask", w.askDisplay);
-      setText("#dv-settled", w.settledDisplay);
-      setText("#dv-savings", w.savingsDisplay);
-      setText("#dv-vendor", w.vendor);
-    } else {
-      setText("#hero-best-price", "No deal");
-      setText("#hero-best-save", "—");
-      setText("#dv-ask", "—");
-      setText("#dv-settled", "Raise budget");
-      setText("#dv-savings", "—");
-      setText("#dv-vendor", "No feasible match");
-    }
-
-    const seatsEl = document.querySelector("#desk-seats");
-    const ceilEl = document.querySelector("#vault-ceiling");
-    const slaEl = document.querySelector("#desk-sla");
-    const sbEl = document.querySelector("#desk-sandbox");
-    const licEl = document.querySelector("#desk-open-license");
-    if (seatsEl && document.activeElement !== seatsEl) seatsEl.value = String(this.engine.mandate.seats);
-    if (ceilEl && document.activeElement !== ceilEl) ceilEl.value = String(Math.round(this.engine.privateVault.buyerCeilingCents / 100));
-    if (slaEl && document.activeElement !== slaEl) slaEl.value = String(this.engine.mandate.maxDeliveryDays);
-    if (sbEl) sbEl.checked = this.engine.mandate.includeSandboxAddon;
-    if (licEl) licEl.checked = this.engine.mandate.requireOpenLicense;
-  }
-
   renderComparisonMatrix() {
     const tbody = document.querySelector("#comparison-tbody");
     const arb = this.engine.lastArbitration;
@@ -629,7 +619,7 @@ export class App {
         <td class="mono">${o.feasible ? escapeHtml(o.savingsDisplay) : "—"}</td>
         <td class="mono">${o.deliveryDays}d</td>
         <td><span class="badge badge-navy">${escapeHtml(o.license)}</span></td>
-        <td><span class="badge ${isWin ? "badge-emerald" : o.paretoOptimal ? "badge-cyan" : o.feasible ? "badge-amber" : "badge-rose"}">${isWin ? "Best Deal" : o.paretoOptimal ? "Pareto" : o.feasible ? "Feasible" : "Excluded"}</span></td>
+        <td><span class="badge ${isWin ? "badge-emerald" : o.paretoOptimal ? "badge-cyan" : o.feasible ? "badge-amber" : "badge-rose"}">${isWin ? "Model pick" : o.paretoOptimal ? "Pareto" : o.feasible ? "Feasible" : escapeHtml(o.rejectionReason || "Excluded")}</span></td>
       `;
       tbody.appendChild(tr);
     }
@@ -700,7 +690,7 @@ export class App {
         const cx = xOf(o.deliveryDays);
         const cy = Math.max(pad.top + 6, Math.min(pad.top + innerH - 6, yOf(p)));
         const isWin = arb.winner?.offerId === o.offerId;
-        const verdict = isWin ? "Best Deal" : o.paretoOptimal ? "Pareto" : o.feasible ? "Feasible" : "Over Ceiling / Excluded";
+        const verdict = isWin ? "Model pick" : o.paretoOptimal ? "Pareto" : o.feasible ? "Feasible" : "Over Ceiling / Excluded";
         const col = isWin ? winColor : o.feasible ? feasColor : exclColor;
         const alignEnd = cx > w - pad.right - 148;
         let ly = Math.abs(cy - ceilY) < 15 ? cy + 16 : cy + 4;
@@ -753,7 +743,7 @@ export class App {
     if (card) {
       if (badge) badge.receipt = latest || null;
       if (!latest) {
-        card.innerHTML = `<p class="small muted">No receipt committed yet. Pick a course and click <strong>Commit &amp; Sign Receipt</strong>.</p>`;
+        card.innerHTML = `<p class="small muted">A signed record appears here after your supplier confirms a demo hold.</p>`;
       } else {
         card.innerHTML = `<div class="receipt-kv"><div><span>Receipt ID</span><strong class="mono">${escapeHtml(latest.receiptId)}</strong></div><div><span>Settlement</span><strong>${escapeHtml(latest.settlement.vendor)} · <span class="mono">${escapeHtml(latest.settlement.settledDisplay)}</span></strong></div><div><span>License</span><strong>${escapeHtml(latest.sources?.[0]?.license || "N/A")}</strong></div><div><span>SHA-256 Digest</span><strong class="mono">${escapeHtml(latest.payloadDigest.slice(0, 28))}…</strong></div></div>`;
       }
@@ -838,10 +828,7 @@ export class App {
       if (idx === -1) return;
       const course = COURSES[idx];
       this.engine.mandate.trackId = course.id;
-      this.engine.privateVault.buyerCeilingCents = Math.max(
-        this.engine.privateVault.buyerCeilingCents,
-        course.askCents * this.engine.mandate.seats
-      );
+
       this.currentPage = Math.floor(idx / this.pageSize) + 1;
       this.engine.version += 1;
       this.engine.recompute();
@@ -850,7 +837,7 @@ export class App {
 
   bindDom() {
     if (typeof document === "undefined") return;
-    let initialTheme = "light";
+    let initialTheme = "dark";
     try { const s = localStorage.getItem("am-theme"); if (s === "dark" || s === "light") initialTheme = s; } catch {}
     this.applyTheme(initialTheme, false);
     this.applyDeepLinkTrack();
@@ -912,47 +899,34 @@ export class App {
       }
     }
 
-    const syncMandate = () => {
-      this.engine.mandate.seats = Math.max(1, Math.min(25, Number(document.querySelector("#desk-seats")?.value || 1)));
-      this.engine.mandate.maxDeliveryDays = Math.max(1, Math.min(60, Number(document.querySelector("#desk-sla")?.value || 10)));
-      this.engine.mandate.includeSandboxAddon = Boolean(document.querySelector("#desk-sandbox")?.checked);
-      this.engine.mandate.requireOpenLicense = Boolean(document.querySelector("#desk-open-license")?.checked);
-      const usd = Math.max(100, Number(document.querySelector("#vault-ceiling")?.value || 1000));
-      this.engine.privateVault.buyerCeilingCents = Math.round(usd * 100);
-      this.engine.version += 1;
-      this.engine.recompute();
-      this.render();
-    };
-    for (const id of ["#desk-seats", "#vault-ceiling", "#desk-sla", "#desk-sandbox", "#desk-open-license"]) {
-      document.querySelector(id)?.addEventListener("change", syncMandate);
-      document.querySelector(id)?.addEventListener("input", syncMandate);
-    }
-
-    document.querySelector("#btn-ask-ai-deal")?.addEventListener("click", () => this.selectCourse(this.engine.mandate.trackId, true));
-    document.querySelector("#btn-probe-mcp")?.addEventListener("click", () => void this.probeSkillForgeMcp());
     document.querySelector("#btn-run-evals")?.addEventListener("click", () => void this.runFullEvalSuite());
-    document.querySelector("#btn-commit-deal")?.addEventListener("click", async () => {
-      const winner = this.engine.lastArbitration?.winner;
-      if (!winner) return;
-      await this.commitDeal({ offerId: winner.offerId, expectedVersion: this.engine.version, expectedTotalCents: winner.settledPriceCents });
-    });
+
     document.querySelector("#btn-verify-receipt")?.addEventListener("click", async () => {
-      const target = this.tamperedPreview || this.engine.receipts[0];
+      this.tamperedPreview=null;
+      this.renderReceiptCard();
+      const target = this.engine.receipts[0];
       const statusEl = document.querySelector("#receipt-verify-status");
       if (!target || !statusEl) return;
       const res = await verifyProvenanceReceipt(target);
+      if(res.valid&&target.settlement.supplierProof){
+        res.valid=await verifySupplierReceipt(target);
+        res.reason=res.valid?"Buyer and supplier signatures verified.":"Supplier terms failed verification.";
+      }
       statusEl.textContent = res.reason;
       statusEl.className = res.valid ? "badge badge-emerald" : "badge badge-rose";
     });
     document.querySelector("#btn-tamper-receipt")?.addEventListener("click", async () => {
       const base = this.engine.receipts[0];
       if (!base) { this.notify("Commit a deal first"); return; }
+      const historyStatus=document.querySelector("#historyStatus");
+      if(historyStatus)historyStatus.textContent="";
       this.tamperedPreview = structuredClone(base);
       this.tamperedPreview.settlement.settledPriceCents += 100;
+      this.tamperedPreview.settlement.settledDisplay=formatUsd(this.tamperedPreview.settlement.settledPriceCents);
       this.renderReceiptCard();
       const res = await verifyProvenanceReceipt(this.tamperedPreview);
       const statusEl = document.querySelector("#receipt-verify-status");
-      if (statusEl) { statusEl.textContent = `Tamper Detected: ${res.reason}`; statusEl.className = "badge badge-rose"; }
+      if (statusEl) { statusEl.textContent = res.valid ? "Warning: the altered copy passed verification unexpectedly." : "Altered copy rejected. The original is unchanged. Select Verify original to restore it."; statusEl.className = "badge badge-rose"; }
     });
     document.querySelector("#btn-export-receipt")?.addEventListener("click", () => {
       const latest = this.engine.receipts[0];
@@ -963,7 +937,8 @@ export class App {
       a.click();
     });
     document.querySelector("#btn-export-trace")?.addEventListener("click", () => {
-      const payload = { agui: this.aguiBus.exportJson(), trace: this.traceRef ? this.traceRef.export() : { events: this.traceEvents } };
+      // Download event metadata only. Exclude message bodies, raw tool inputs, credentials and private fields.
+      const payload = { events:this.aguiBus.events.map(({type,timestamp,family,toolCallName,toolCallId,runId,status,metadata})=>({type,timestamp,family,toolCallName,toolCallId,runId,status,durationMs:metadata?.durationMs})) };
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
       a.download = `arbitermesh-agui-${Date.now()}.json`;

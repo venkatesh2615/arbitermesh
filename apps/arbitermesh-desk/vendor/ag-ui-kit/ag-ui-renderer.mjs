@@ -108,7 +108,9 @@ const FRIENDLY_STEP_INFO = Object.freeze({
   catalog_scout: { title: "Course Researcher", detail: "Checking courses, syllabi, and licensing terms" },
   terms_auditor: { title: "Pricing & Terms Analyst", detail: "Comparing prices, delivery times, and discounts" },
   settlement_clerk: { title: "Agreement Specialist", detail: "Preparing your confirmation and receipt" },
-  skillforge_concierge: { title: "Course Advisor", detail: "Reviewing courses, dates, and team pricing" },
+  skillforge_concierge: { title: "Supplier advisor", detail: "Checking published terms and prices" },
+  read_ai_terms: { title: "Read AI service terms", detail: "Reviewing published service claims and monthly prices" },
+  screen_ai_offers: { title: "Screen AI offers", detail: "Checking permission, supplier signatures and model license evidence" },
   seat_registrar: { title: "Seat Reservation Helper", detail: "Checking seat availability and hold details" },
   get_desk_state: { title: "Reviewing your current request", detail: "Loading your active bundle and saved options" },
   research_catalog_portfolio: { title: "Researching courses & options", detail: "Comparing syllabi, outcomes, and vendor fit" },
@@ -654,10 +656,6 @@ export class AgUiThreadView {
         <span class="agui-agent-name">${escapeHtml(displayName)}</span>
         <span class="agui-stream-tag" hidden>Streaming</span>
       </div>
-      <details class="agui-reasoning" hidden>
-        <summary><span class="agui-r-label">Thinking…</span></summary>
-        <div class="agui-reasoning-body"></div>
-      </details>
       <div class="agui-bubble agui-bubble-assistant md-body"></div>
     `;
     this.container.appendChild(wrap);
@@ -672,9 +670,6 @@ export class AgUiThreadView {
       feedback: null,
       stats: null,
       actionsEl: null,
-      reasoningEl: wrap.querySelector(".agui-reasoning"),
-      reasoningLabel: wrap.querySelector(".agui-r-label"),
-      reasoningBody: wrap.querySelector(".agui-reasoning-body"),
       bodyEl: wrap.querySelector(".agui-bubble-assistant"),
       streamTag: wrap.querySelector(".agui-stream-tag"),
       nameEl: wrap.querySelector(".agui-agent-name"),
@@ -701,15 +696,7 @@ export class AgUiThreadView {
 
   _renderEntryNow(item) {
     if (!item) return;
-    const { reasoning, answer, thinkingOpen } = splitReasoningContent(item.raw);
-    const secs = Math.max(0.1, (Date.now() - item.startedAt) / 1000).toFixed(1);
-    if (reasoning && item.reasoningEl && item.reasoningBody && item.reasoningLabel) {
-      item.reasoningEl.hidden = false;
-      item.reasoningBody.textContent = reasoning;
-      item.reasoningLabel.textContent = thinkingOpen && item.streaming ? `Thinking… (${secs}s)` : `Thought for ${secs}s`;
-      if (thinkingOpen && item.streaming) item.reasoningEl.setAttribute("open", "");
-      else if (!thinkingOpen) item.reasoningEl.removeAttribute("open");
-    }
+    const { answer } = splitReasoningContent(item.raw);
     if (item.bodyEl) {
       const clean = answer.trim();
       if (!clean && !item.streaming) {
@@ -1384,12 +1371,7 @@ export class AgUiThreadView {
       return;
     }
 
-    if (ev.type === AG_UI_EVENTS.REASONING_MESSAGE_CONTENT) {
-      this._removeSkeleton();
-      const prev = this.messages.get(ev.messageId)?.raw || "";
-      this.upsertAssistantText(ev.messageId, prev + (ev.delta || ""), { streaming: true });
-      return;
-    }
+    if (ev.type === AG_UI_EVENTS.REASONING_MESSAGE_CONTENT) return;
 
     if (ev.type === AG_UI_EVENTS.TEXT_MESSAGE_END) {
       const entry = this.messages.get(ev.messageId);

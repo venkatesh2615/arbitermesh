@@ -1,0 +1,30 @@
+html.procure :is(.sf-hero,.sf-main,.sf-footer,#sf-bag-btn,.sf-brand-sub){display:none!important}
+#supply{--ink:#341c10;--accent:#a03714;--paper:#fff7eb;--line:#dabca110;--border:#9e6e473d;color:var(--ink);background:radial-gradient(ellipse at 70% 20%,#ffc99188,transparent 48%),var(--paper);min-height:calc(100svh - 72px)}
+#supply:empty{display:none}
+[data-managed] #supply{--ink:#e7f6ff;--accent:#78e3eb;--paper:#071828;--border:#8fdcff44;background:radial-gradient(ellipse at 75% 25%,#194e71,transparent 54%),var(--paper)}
+#supply main{padding:clamp(32px,6vw,94px) 6vw 48px;max-width:1650px;margin:auto;display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:6vw}
+#supply main>*{min-width:0}
+#supply h1{font:500 clamp(50px,6.1vw,105px)/1.01 Georgia;letter-spacing:-.065em;color:inherit;margin:24px 0}
+#supply em{display:block;color:var(--accent)}
+#supply small{font:600 12px/1.4 Consolas,monospace;color:var(--accent);letter-spacing:.14em}
+#supply p{font:400 clamp(16px,1.22vw,20px)/1.65 system-ui;color:inherit;margin:14px 0 24px;max-width:54ch}
+#supply a{color:inherit;text-underline-offset:4px}
+#supply .offer{display:block;width:100%;text-align:left;font:inherit;padding:20px clamp(15px,2vw,30px);border:1px solid var(--border);background:#ffffff09;color:inherit;border-radius:18px;margin:12px 0;cursor:pointer;transition:transform .25s}
+#supply .offer[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 4px 0 var(--accent);background:#ffffff12}
+#supply .offer span,#supply footer{display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap;align-items:center}
+#supply b{font-size:clamp(17px,1.42vw,23px);letter-spacing:-.025em}
+#supply .offer strong{color:var(--accent);font-size:20px}
+#supply .offer i{display:block;font:14px/1.6 system-ui;margin-top:9px}
+#supply .explain{padding:0 6px;min-height:128px}
+#supply .explain p,#supply footer{font-size:14px}
+#supply footer{padding:24px 6vw;border-top:1px solid var(--border)}
+#supply .cta{display:inline-block;padding:14px 23px;border-radius:50px;background:var(--ink);color:var(--paper);text-decoration:none;font-weight:600}
+#supply .quick-ask{margin:25px 0;background:white;color:#181f29}
+#supply .quick-ask input{background:white;color:#181f29}
+[data-managed] #supply .quick-ask button{background:#115977}
+@media(max-width:900px){#supply main{grid-template-columns:100%;gap:30px}#supply .explain{min-height:0}}
+@media(prefers-reduced-motion:no-preference){#supply .offer:hover{transform:translateY(-3px)}}
+html.procure #sf-copilot-fab{display:none!important}
+html.procure #sf-header-copilot-btn{display:inline-flex!important}
+html.procure #sf-theme-btn{display:none}
+@media(max-width:420px){html.procure .sf-topbar{padding:12px 14px;gap:6px}html.procure .sf-brand-name{font-size:18px}html.procure .sf-nav-actions{gap:4px}html.procure #sf-header-copilot-btn{padding:9px}}

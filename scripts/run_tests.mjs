@@ -12,6 +12,9 @@ function run(cmd, args) {
 }
 
 const suites = [
+  ["--test","apps/skillforge-academy/tests/procurement.test.mjs"],
+  ["--test","scripts/guest.test.mjs"],
+  ["--test", "apps/skillforge-academy/tests/exchange.test.mjs"],
   ["--test", "packages/arbiter-kit/tests/arbiter-kit.test.mjs"],
   ["--test", "packages/catalog-kit/tests/catalog-kit.test.mjs"],
   ["--test", "packages/ag-ui-kit/tests/ag-ui-kit.test.mjs"],
@@ -26,7 +29,7 @@ for (const args of suites) {
     const { access } = await import("node:fs/promises");
     await access(target);
   } catch {
-    continue;
+    throw Error("Missing test suite "+target);
   }
   const code = await run(process.execPath, args);
   if (code !== 0) failed = true;

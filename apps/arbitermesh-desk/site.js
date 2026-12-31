@@ -1,3 +1,11 @@
+import {bundlePanel,trackRun} from "./vendor/ag-ui-kit/bundle-panel.mjs";
+import { Engine, TraceBus } from "./runtime/index.js";
+import { OtariConnect } from "./runtime/otari-connect.js";
+import { OpenRouterConnect } from "./runtime/openrouter-connect.js";
+import { getSelectedByokProfile, loadTabByokSetup, loadByokStore, saveTabByokSetup } from "./runtime/byok.js";
+import { EnterKey } from "./runtime/enter-key.js";
+import { renderPresentation } from "./runtime/ui.js";
+import { LlmClient } from "./runtime/llm.js";
 import { App } from "./app.js";
 import { COURSES, formatUsd } from "./vendor/catalog-kit/index.mjs";
 import {
@@ -15,7 +23,6 @@ import {
   listReadyOptions,
 } from "./vendor/ag-ui-kit/index.mjs";
 
-const MODE_KEY = "am-agent-mode-v5";
 const THREAD_STORE_KEY = "am-threads-v1";
 
 function escapeHtml(text) {
@@ -88,9 +95,9 @@ function extractFollowUps(result, activeCourse, sampleQueries = []) {
 export class AssistantMount {
   static DIALOGS = {
     commit_deal_agreement: {
-      title: "Commit this verified settlement agreement?",
-      sentence: "Confirming issues a hash-chained ECDSA P-256 AI Commons Provenance Receipt for the deal below.",
-      confirm: "Commit & sign receipt",
+      title: "Confirm this demo hold?",
+      sentence: "The supplier will hold these seats temporarily. A signed decision record stays in this browser. No payment or enrollment.",
+      confirm: "Confirm demo hold",
       decline: "Keep reviewing",
     },
   };
@@ -105,7 +112,6 @@ export class AssistantMount {
   static enterKey = null;
   static renderPresentationFn = null;
   static sampleQueries = [];
-  static autonomyMode = "assisted"; // "assisted" | "auto"
   static activeStream = null;
   static activeBusy = false;
   static turnEpoch = 0;
@@ -117,7 +123,7 @@ export class AssistantMount {
     AssistantMount._chromeBound = true;
     AssistantMount.bindComposer();
     AssistantMount.bindThreadChrome();
-    AssistantMount.bindModeToggle();
+
   }
 
   static attachTransientRetryButton(cardEl, { errorMsg, activeSelection, prompt, coursePreview, interaction }) {
@@ -163,10 +169,7 @@ export class AssistantMount {
     const status = document.querySelector("#assistant-status");
     const siteBase = new URL("./", import.meta.url).href;
 
-    try {
-      const savedMode = localStorage.getItem(MODE_KEY);
-      if (savedMode === "auto" || savedMode === "assisted") AssistantMount.autonomyMode = savedMode;
-    } catch {}
+
 
     AssistantMount.threadStore = createThreadStore({
       storageKey: THREAD_STORE_KEY,
@@ -201,7 +204,7 @@ export class AssistantMount {
 
     AssistantMount.busyBar = mountBusyComposerBar({
       container: document.querySelector("#composer-shell"),
-      sendBtn: document.querySelector("#send-btn"),
+      sendBtn: document.querySelector("#ns-send"),
       onStop: () => AssistantMount.stopActiveTurn(),
     });
 
@@ -216,23 +219,7 @@ export class AssistantMount {
     }
 
     try {
-      const [
-        { Engine, TraceBus },
-        { OtariConnect },
-        { OpenRouterConnect },
-        { getSelectedByokProfile, loadTabByokSetup, loadByokStore, saveTabByokSetup },
-        { EnterKey },
-        { renderPresentation },
-        { LlmClient },
-      ] = await Promise.all([
-        import("./runtime/index.js"),
-        import("./runtime/otari-connect.js"),
-        import("./runtime/openrouter-connect.js"),
-        import("./runtime/byok.js"),
-        import("./runtime/enter-key.js"),
-        import("./runtime/ui.js"),
-        import("./runtime/llm.js"),
-      ]);
+
       AssistantMount.LlmClientCtor = LlmClient;
 
       AssistantMount.enterKey = EnterKey;
@@ -260,8 +247,9 @@ export class AssistantMount {
         relayOrigin: location.origin,
         otariConnect: OtariConnect,
         openrouterConnect: OpenRouterConnect,
-        byok: { loadByokStore, getSelectedByokProfile, saveTabByokSetup },
+        byok: { loadByokStore, getSelectedByokProfile, loadTabByokSetup, saveTabByokSetup },
         siteName: "ArbiterMesh Desk",
+        onActivated: () => AssistantMount.openPanel(),
         onRuntimeSync: ({ key, router, model, label }) => {
           AssistantMount.syncEngineLlm({ apiKey: key, router, modelId: model });
           if (status && !AssistantMount.activeBusy) {
@@ -298,6 +286,7 @@ export class AssistantMount {
       engine.modelOverride = tabSetup.model;
 
       await engine.loadTop();
+      AssistantMount.guestRouter = engine.top?.manifest?.llm_router?.publisher_funded ? engine.top.manifest.llm_router.base_url : null;
       engine.onActionConfirm = AssistantMount.review;
       engine.onConsent = AssistantMount.consent;
 
@@ -318,7 +307,7 @@ export class AssistantMount {
       if (status) {
         status.textContent = finalActive
           ? `${finalActive.providerLabel} · ${finalActive.modelId.replace(/^models\//, "")}`
-          : "Add API key to chat live";
+          : engine.publisherFundedLLM ? "Guest Gemini · shared quota" : "Add API key to chat live";
       }
 
       return engine;
@@ -374,7 +363,17 @@ export class AssistantMount {
 
   static syncEngineLlm(active) {
     const engine = AssistantMount.engine;
-    if (!engine || !active?.apiKey) return;
+    if (!engine) return;
+    if (!active?.apiKey) {
+      if (AssistantMount.guestRouter && !engine.publisherFundedLLM) {
+        const baseUrl=AssistantMount.guestRouter;
+        engine.byokKey=""; engine.routerOverride=""; engine.modelOverride="";
+        engine.userRouter={baseUrl,mock:false,publisherFunded:true};
+        engine.publisherFundedLLM=true;
+        engine.top.llm=new AssistantMount.LlmClientCtor({...engine.userRouter,apiKey:"",trace:engine.trace});
+      }
+      return;
+    }
     const rawRouter = String(active.router || "");
     const resolvedRouter = rawRouter.startsWith("/") && typeof location !== "undefined"
       ? `${location.origin}${rawRouter}`
@@ -418,7 +417,7 @@ export class AssistantMount {
         model: activeEntry?.model || "ArbiterMesh AI",
       });
     }
-    document.querySelector("#composer-input")?.focus?.();
+    document.querySelector("#ns-input")?.focus?.();
   }
 
   static openPanel() {
@@ -431,7 +430,7 @@ export class AssistantMount {
     if (typeof window !== "undefined" && window.innerWidth <= 1080 && backdrop) backdrop.hidden = false;
     document.querySelector("#toggle-ai-btn")?.setAttribute("aria-expanded", "true");
     document.querySelector("#am-mobile-fab")?.setAttribute("aria-expanded", "true");
-    document.querySelector("#composer-input")?.focus?.();
+    document.querySelector("#ns-input")?.focus?.();
   }
 
   static bindPanelShell() {
@@ -446,6 +445,7 @@ export class AssistantMount {
     const toggle = () => {
       if (typeof window !== "undefined" && window.innerWidth <= 1080) {
         const next = !panel?.classList.contains("mobile-open");
+        document.body.classList.toggle("ai-collapsed", !next);
         panel?.classList.toggle("mobile-open", next);
         if (backdrop) backdrop.hidden = !next;
         toggleBtn?.setAttribute("aria-expanded", String(next));
@@ -462,6 +462,7 @@ export class AssistantMount {
     fabBtn?.addEventListener("click", () => AssistantMount.openPanel());
     backdrop?.addEventListener("click", () => {
       panel?.classList.remove("mobile-open");
+      document.body.classList.add("ai-collapsed");
       backdrop.hidden = true;
       toggleBtn?.setAttribute("aria-expanded", "false");
       fabBtn?.setAttribute("aria-expanded", "false");
@@ -472,26 +473,6 @@ export class AssistantMount {
       } else {
         AssistantMount.pendingVaultOpen = true;
       }
-    });
-  }
-
-  static bindModeToggle() {
-    const btnAssisted = document.querySelector("#mode-assisted");
-    const btnAuto = document.querySelector("#mode-auto");
-    const apply = (mode) => {
-      AssistantMount.autonomyMode = mode;
-      try { localStorage.setItem(MODE_KEY, mode); } catch {}
-      btnAssisted?.classList.toggle("active", mode === "assisted");
-      btnAuto?.classList.toggle("active", mode === "auto");
-    };
-    apply(AssistantMount.autonomyMode);
-    btnAssisted?.addEventListener("click", () => {
-      apply("assisted");
-      App.page?.notify("Assisted mode: asks before partner & commit calls");
-    });
-    btnAuto?.addEventListener("click", () => {
-      apply("auto");
-      App.page?.notify("Auto Scout mode: auto-allows read-only partner discovery");
     });
   }
 
@@ -549,7 +530,7 @@ export class AssistantMount {
         mLabel.textContent = vault.mode === "auto" ? `Auto · ${short}` : `${active.providerLabel} · ${short}`;
         mDot.className = "agui-dot emerald";
       } else {
-        mLabel.textContent = "Connect API Key";
+        mLabel.textContent = AssistantMount.engine?.publisherFundedLLM ? "Guest · Gemini 3.5 Flash-Lite" : "Connect API Key";
         mDot.className = "agui-dot amber";
       }
     }
@@ -658,9 +639,31 @@ export class AssistantMount {
     });
   }
 
+  static calculator(){
+    if(App.page?.purchase?.snapshot()?.mode==="AI procurement"||App.page?.vendorTurn?.licensing)return;
+    const page=App.page,m=page.engine.mandate;
+    bundlePanel(AssistantMount.threadView,{buyer:true,id:m.trackId,seats:m.seats,lab:m.includeSandboxAddon,
+      check:async args=>{
+        page.recordConsent({peerOrigin:location.hostname==="127.0.0.1"||location.hostname==="localhost"?"http://127.0.0.1:8081":"https://skillforge-academy.pages.dev",peerLabel:"SkillForge MCP",requestText:JSON.stringify(args)},"allow");
+        const started=performance.now();
+        const r=await page.probeSkillForgeMcp(args);
+        page.aguiBus.emitStateDelta({tool:"compute_bundle_quote",status:r.pass?"confirmed":"failed",durationMs:Math.round(performance.now()-started)});
+        if(!r.pass)throw Error(r.detail);
+        return r.detail;
+      },
+      apply:args=>{
+        const r=page.stageShortlist(args);
+        return r;
+      }});
+  }
+
   static async dispatchPrompt(text, coursePreview = null, interaction = undefined) {
     const prompt = String(text || "").trim();
     if (!prompt || AssistantMount.activeBusy) return;
+    if (App.page?.blocked?.(prompt)) {
+      App.page.notify("Keep private amounts and cost centers in the brief. Remove them from chat.");
+      return;
+    }
 
     AssistantMount.threadView?.appendUserMessage(prompt, coursePreview);
     const savedUser = AssistantMount.threadStore?.appendMessage({
@@ -684,11 +687,14 @@ export class AssistantMount {
     }
 
     if (!active && AssistantMount.needsKey(engine)) {
+      const answer=/licens|hosting|qwen|gdpr/i.test(prompt)?"Open Check AI offers to compare signed terms without a model key.":App.page?.purchase?.localGuide(prompt)||"Connect a key to use chat.";
+      AssistantMount.threadStore?.appendMessage({role:"assistant",raw:"Local guide - "+answer,ts:Date.now()});
       AssistantMount.threadView?.appendAssistantCard({
-        title: "API Key Needed",
+        title: "Local guide · no model",
         tone: "info",
-        html: `<p class="small" style="margin:0;">Click <strong>API Key</strong> (top bar) to paste your Google Gemini, Mozilla Otari, or any API key and dynamically probe live models.</p>`,
+        html: "<p>"+escapeHtml(answer)+"</p>",
       });
+      AssistantMount.calculator();
       return;
     }
 
@@ -698,6 +704,10 @@ export class AssistantMount {
 
     const aguiBus = App.page?.aguiBus;
     const status = document.querySelector("#assistant-status");
+    AssistantMount.partnerDeclined=false;
+    // A generic question cannot authorize an agent to start a vendor workflow.
+    App.page.vendorTurn={declined:false,licensing:/\b(ai|licens\w*|hosting|retention|gdpr|qwen|deploy\w*|procurement)\b/i.test(prompt),team:/\b(?:team|split|allocat\w*|across|managed labs?|both providers)\b/i.test(prompt),
+      quote:/\b(?:quote\w*|supplier\w*|offer\w*|compare|providers?|live price\w*)\b/i.test(prompt)};
     const myEpoch = ++AssistantMount.turnEpoch;
     AssistantMount.activeBusy = true;
     AssistantMount.busyBar?.setBusy(true);
@@ -723,7 +733,7 @@ export class AssistantMount {
     aguiBus?.setContextBaseline?.({ systemChars: sysChars, toolSchemaChars: schemaApprox, historyChars: histChars });
     AssistantMount.threadView?.beginWorking("Reviewing your deal request…");
 
-    const flowSteps = [];
+    const flowSteps = new Map();
     let finalResult = null;
     let failedErr = null;
 
@@ -733,10 +743,7 @@ export class AssistantMount {
       for await (const ev of stream) {
         if (myEpoch !== AssistantMount.turnEpoch) break;
         aguiBus?.ingestStreamEvent(ev);
-        if (ev.type === "agent.started" || ev.type === "tool.started") {
-          const label = ev.tool?.name || ev.source?.agent || ev.type;
-          flowSteps.push({ label: String(label).replace(/^website_/, ""), status: "done", durationMs: 0 });
-        }
+        trackRun(flowSteps,ev);
         if (ev.type === "turn.completed") {
           finalResult = ev.result || null;
         } else if (ev.type === "turn.failed") {
@@ -780,7 +787,7 @@ export class AssistantMount {
     }
 
     const activeCourse = COURSES.find((c) => c.id === App.page?.engine?.mandate?.trackId) || COURSES[0];
-    const activeModel = active?.modelId || engine.modelOverride || "ArbiterMesh AI";
+    const activeModel = active?.modelId || engine.modelOverride || (engine.publisherFundedLLM?"Gemini 3.5 Flash-Lite":"ArbiterMesh AI");
 
     // Ensure non-streaming or mocked final text is rendered if not streamed via deltas.
     if (finalResult?.text) {
@@ -843,8 +850,9 @@ export class AssistantMount {
     }
 
     const stats = aguiBus?.getLastTurnTelemetry?.() || aguiBus?.finalizeTurnTelemetry?.({ model: activeModel }) || null;
-    const followUps = extractFollowUps(finalResult, activeCourse, AssistantMount.sampleQueries);
+    const followUps = App.page.vendorTurn?.licensing?["Explain the licensing checks","What needs human review before deployment?"]:extractFollowUps(finalResult, activeCourse, AssistantMount.sampleQueries);
     AssistantMount.threadView?.finishTurn(stats, followUps);
+    if(finalResult && !finalResult.presentation && /seat|quote|price|cost|bundle|compare|deal/i.test(prompt)) AssistantMount.calculator();
 
     const latestEntry = AssistantMount.threadView?._getLatestAssistantEntry?.();
     if (AssistantMount.threadStore) {
@@ -856,7 +864,7 @@ export class AssistantMount {
         stats,
         followUps,
       });
-      if (flowSteps.length) AssistantMount.threadStore.setFlowSteps(flowSteps);
+      if (flowSteps.size) AssistantMount.threadStore.setFlowSteps([...flowSteps.values()]);
       AssistantMount.threadStore.setFollowUps(followUps);
       AssistantMount.threadStore.setRuntimeHistory(engine.history || []);
     }
@@ -869,8 +877,8 @@ export class AssistantMount {
   }
 
   static bindComposer() {
-    const input = document.querySelector("#composer-input");
-    const sendBtn = document.querySelector("#send-btn");
+    const input = document.querySelector("#ns-input");
+    const sendBtn = document.querySelector("#ns-send");
     const newBtn = document.querySelector("#new-chat-btn");
     const pickerBtn = document.querySelector("#model-picker-btn");
     const popover = document.querySelector("#model-popover");
@@ -960,7 +968,6 @@ export class AssistantMount {
         </dl>
         <div class="review-actions">
           <button type="button" class="btn btn-secondary btn-sm" data-d="decline">Decline</button>
-          <button type="button" class="btn btn-secondary btn-sm" data-d="always">Always allow</button>
           <button type="button" class="btn btn-primary btn-sm" data-d="allow">Allow</button>
         </div>
       `;
@@ -1019,14 +1026,13 @@ export class AssistantMount {
    * MUST ALWAYS return exact string literals: "allow" | "always" | "decline".
    */
   static async consent(info) {
+    if(AssistantMount.partnerDeclined||App.page?.vendorTurn?.declined)return "decline";
+    if (App.page?.blocked?.(info?.requestText || "",true)) return "decline";
     const peerLabel = formatPeerLabel(info);
     const estDisplay = formatConsentEstimate(info);
     const enrichedInfo = { ...info, peerLabel };
 
-    if (AssistantMount.autonomyMode === "auto") {
-      App.page?.recordConsent(enrichedInfo, "allow");
-      return "allow";
-    }
+
 
     const reqPreview = String(info?.requestText || "").slice(0, 220);
     if (AssistantMount.threadView && AssistantMount.isPanelVisible()) {
@@ -1041,19 +1047,29 @@ export class AssistantMount {
         subtitle: "Cross-origin read-only discovery via Open Agentic Web consent boundary.",
         rows,
         confirmLabel: "Allow",
-        alwaysLabel: "Always allow",
+
         declineLabel: "Decline",
         returnStringDecision: true,
       });
       const safeDecision = decision === "always" ? "always" : decision === "allow" ? "allow" : "decline";
-      App.page?.recordConsent(enrichedInfo, safeDecision);
+      AssistantMount.recordPartnerDecision(enrichedInfo, safeDecision);
       return safeDecision;
     }
 
     const decision = await AssistantMount.openNativeConsentDialog({ peerLabel, info: enrichedInfo, estDisplay });
     const safeDecision = decision === "always" ? "always" : decision === "allow" ? "allow" : "decline";
-    App.page?.recordConsent(enrichedInfo, safeDecision);
+    AssistantMount.recordPartnerDecision(enrichedInfo, safeDecision);
     return safeDecision;
+  }
+
+  static recordPartnerDecision(info,decision) {
+    App.page?.recordConsent(info,decision);
+    if(decision!=="decline") return;
+    AssistantMount.partnerDeclined=true;
+    if(App.page?.vendorTurn)App.page.vendorTurn.declined=true;
+    const message="You declined the partner request. The requested details were not sent.";
+    AssistantMount.threadView?.appendAssistantCard({title:"Request declined",tone:"info",html:"<p>"+message+"</p>"});
+    AssistantMount.threadStore?.appendMessage({role:"assistant",raw:message,ts:Date.now()});
   }
 
   static dialogContent(item) {
@@ -1065,9 +1081,10 @@ export class AssistantMount {
     const details = [
       ["Provider", offer.vendor],
       ["Bundle", offer.title],
-      ["Offer ID", offer.offerId],
+
+      ["Cohort",offer.cohortDate||"See brief"],["Seats",String(App.page.engine.mandate.seats)],["Lab",offer.includeSandboxAddon?"Included":"Excluded"],
       ["Vendor Ask", offer.askDisplay],
-      ["Nash Settled", formatUsd(offer.settledPriceCents)],
+      ["Supplier total", formatUsd(offer.settledPriceCents)],
       ["Private Budget", "Kept local (redacted)"],
       ["Delivery SLA", `${offer.deliveryDays} days`],
       ["License", offer.license],
@@ -1127,8 +1144,24 @@ export class AssistantMount {
   }
 }
 
-if (typeof document !== "undefined" && document.readyState !== "loading") {
-  void AssistantMount.start();
-} else if (typeof document !== "undefined") {
-  document.addEventListener("DOMContentLoaded", () => void AssistantMount.start());
+if(typeof document!=="undefined"){
+  const boot=()=>{
+    const ready=AssistantMount.start();
+    document.addEventListener("submit",async event=>{
+      const form=event.target;
+      if(!form.matches?.(".quick-ask"))return;
+      event.preventDefault();
+      const field=form.querySelector("input"), prompt=field.value.trim();
+      if(!prompt || AssistantMount.activeBusy)return;
+      const submit=form.querySelector("button");submit.disabled=true;
+      try {
+        await ready;
+        AssistantMount.openPanel();
+        field.value="";
+        await AssistantMount.dispatchPrompt(prompt);
+      } finally {submit.disabled=false;}
+    });
+  };
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot,{once:true});
+  else boot();
 }

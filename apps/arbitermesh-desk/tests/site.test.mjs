@@ -99,7 +99,10 @@ test("ArbiterMesh Desk keeps buyer_budget_ceiling out of tool results and commit
   assert.equal(JSON.stringify(evalRes.result).includes("520000"), false);
 
   const stateRes = await dispatchToolCall(ctx, frontTools.get("website_get_desk_state"), {});
-  const winner = stateRes.result.arbitration.winner;
+  assert.equal(stateRes.result.arbitration,undefined);
+  assert.equal(stateRes.result.catalogEstimate.withLab,"$5,557.50");
+  assert.equal(stateRes.result.catalogEstimate.withoutLab,"$5,130.00");
+  const winner = evalRes.result.arbitration.winner;
   assert.ok(winner);
 
   // Stale expectedVersion must be refused
@@ -111,10 +114,17 @@ test("ArbiterMesh Desk keeps buyer_budget_ceiling out of tool results and commit
   assert.equal(stale.status, "succeeded");
   assert.equal(stale.result.ok, false);
 
+  const refused = await dispatchToolCall(ctx, clerkTools.get("website_commit_deal_agreement"), {
+    offerId:winner.offerId,expectedVersion:stateRes.result.version,expectedTotalCents:winner.settledPriceCents
+  });
+  assert.equal(refused.result.ok,false);
+  App.page.engine.confirmed={id:"fixture",version:stateRes.result.version,hold:"SF-991A-BR",amount:513000,
+    trackId:App.page.engine.mandate.trackId,seats:3,includeSandboxAddon:false,cohortDate:"2027-01-04",
+    title:winner.title,origin:winner.origin,vendor:winner.vendor,total:"$5,130.00",license:winner.license,expires:Date.now()+5000};
   const committed = await dispatchToolCall(ctx, clerkTools.get("website_commit_deal_agreement"), {
-    offerId: winner.offerId,
+    offerId: "fixture",
     expectedVersion: stateRes.result.version,
-    expectedTotalCents: winner.settledPriceCents,
+    expectedTotalCents: 513000,
   });
   assert.equal(committed.status, "succeeded");
   assert.equal(committed.result.ok, true);
@@ -236,4 +246,18 @@ test("research_catalog_portfolio, simulate_bundle_scenarios, sensitivity math, a
   assert.equal(combined.includes("520000"), false);
   assert.equal(combined.includes("CC-AI-LAB-2026"), false);
   assert.equal(combined.includes("floorCents"), false);
+});
+
+test("Course changes preserve private limits and invalid agent drafts are atomic",()=>{
+ const page=App.page,e=page.engine;
+ e.privateVault.buyerCeilingCents=500;
+ const version=e.version;
+ page.selectCourse("sf-mcp-protocol-lab");
+ assert.equal(e.version,version+1);
+ assert.equal(e.privateVault.buyerCeilingCents,500);
+ const before=JSON.stringify(e.mandate);
+ const result=e.stageShortlist({trackId:"sf-multiagent-pro",seats:99});
+ assert.equal(result.ok,false);
+ assert.equal(JSON.stringify(e.mandate),before);
+ assert.equal(e.version,version+1);
 });

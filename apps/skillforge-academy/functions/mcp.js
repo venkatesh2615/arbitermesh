@@ -17,7 +17,10 @@ import {
 const PROTOCOL_VERSION = "2025-06-18";
 const SORT_OPTIONS = ["featured", "price_asc", "price_desc", "rating_desc", "sla_asc"];
 
+import {catalog as aiRates} from "../vendor/arbiter-kit/licensing.mjs";
 const MCP_TOOLS = [
+  {name:"read_ai_terms",description:"AI procurement support or hosting rates in USD cents, service claims and model license evidence.",inputSchema:{type:"object",properties:{},additionalProperties:false}},
+  {name:"team_policy",description:"Read team program limits for the Neuro SAN bootcamp. Use /exchange teamRates for date-specific capacity.",inputSchema:{type:"object",properties:{},additionalProperties:false}},
   {
     name: "list_skillforge_tracks",
     description: `List all ${TRACKS.length} SkillForge Academy tracks with ask prices, SLA delivery days, seats, ratings, syllabus modules, imagery, and open-license attribution terms.`,
@@ -108,6 +111,8 @@ async function sha256Short(text) {
 }
 
 async function executeTool(name, args) {
+  if(name==="read_ai_terms")return {demo:true,items:aiRates(0)};
+  if(name==="team_policy")return {program:"team-v1",track:"sf-multiagent-pro",lab:"buyer cloud",min:1,max:8,license:"Apache-2.0",rates:"/exchange"};
   if (name === "list_skillforge_tracks") {
     const result = queryCourses({
       group: args?.category,

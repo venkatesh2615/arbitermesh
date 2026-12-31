@@ -4,7 +4,9 @@
   "type": "module",
   "description": "Zero-dependency deterministic Nash multi-condition arbiter, sly_data egress firewall, ECDSA P-256 provenance receipts, and Web Component badge for the Open Agentic Web.",
   "license": "Apache-2.0",
+  "bin":{"arbiter-kit":"./bin/audit.mjs"},
   "exports": {
+    "./supplier":"./supplier.mjs",
     ".": "./index.mjs",
     "./nash-arbiter": "./nash-arbiter.mjs",
     "./sly-guard": "./sly-guard.mjs",

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Orbit Labs</title
+  ><style>
+    body {
+      background: #23223e;
+      color: white;
+      font: 18px/1.6 system-ui;
+      margin: 10vh auto;
+      width: min(88%, 680px);
+    }
+    h1 {
+      font: clamp(44px, 8vw, 90px) Georgia;
+      color: #c1f787;
+    }
+    article {
+      padding: 24px;
+      border: 1px solid #fafafa55;
+      border-radius: 26px;
+    }
+    a {
+      color: #fff;
+    }
+  </style>
+  <h1>Orbit Labs</h1>
+  <p>Managed cloud training · Demo supplier</p>
+  <article id="result">
+    Managed labs are included in every cohort. Up to ten seats per team. Five or
+    more seats receive an additional 6% off the standard bundle. Smaller teams
+    pay a 4% managed service premium.
+  </article>
+  <p><a href="http://127.0.0.1:8080/">Open buyer desk ↗</a></p>
+  <script type="module">
+    const id = new URLSearchParams(location.hash.slice(1)).get("hold");
+    if (id) {
+      const q = await fetch("/exchange", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ op: "status", id }),
+      }).then((r) => r.json());
+      document.querySelector("article").textContent = q.hold
+        ? [q.title, q.seats + " seats", q.cohortDate, q.total, q.hold].join(
+            " · ",
+          )
+        : "No confirmed hold.";
+    }
+  </script>
+</html>

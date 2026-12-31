@@ -26,7 +26,8 @@ export function formatDatePair(date) {
  * Build live cohort window dates relative to the supplied clock.
  */
 export function getLiveCalendar(now = new Date(), offsetsDays = DEFAULT_COHORT_OFFSETS_DAYS) {
-  const base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  // Cohorts change at midnight UTC for every client and the Pages function.
+  const base = new Date(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 12);
   const today = formatDatePair(base);
   const cohorts = offsetsDays.map((offsetDays) => {
     const dt = new Date(base);

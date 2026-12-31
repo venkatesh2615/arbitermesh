@@ -13,7 +13,7 @@ const MEMORY_PREFIX = "[Session Memory & Long-Term Preferences";
 const MEMORY_ACK = "Understood. I will apply these saved preferences, facts, and conversation summary.";
 
 function isSensitiveMemoryText(text) {
-  return /(?:AIza[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{12,}|buyer_?budget_?ceiling|cost_?center_?code|private\s+(?:max|ceiling|budget))/i.test(text);
+  return /(?:AIza[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{12,}|buyer_?budget_?ceiling|cost[ _-]?center|budget|ceiling|@|\b(?:\d[ -]?){10,}\b|private\s+(?:max|ceiling|budget))/i.test(text);
 }
 
 function extractMemoryFacts(text, role = "user") {

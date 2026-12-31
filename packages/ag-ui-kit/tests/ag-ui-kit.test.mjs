@@ -374,3 +374,25 @@ test("thread-store triggers 10-message rolling summarization and persists safe c
   store.clearLtm();
   assert.equal(store.getLtmFacts().length, 0);
 });
+
+test("Activity timing preserves failures and excludes tool inputs", async () => {
+  const {trackRun}=await import("../bundle-panel.mjs");
+  const steps=new Map();
+  const tool={name:"website_get_catalog_state",callId:"A",args:{private:"never copy"}};
+  trackRun(steps,{type:"tool.started",tool},100);
+  trackRun(steps,{type:"agent.started",source:{agent:"catalog_scout"}},120);
+  assert.equal(steps.get("tool:A").status,"running");
+  trackRun(steps,{type:"tool.failed",tool},181);
+  assert.equal(steps.get("tool:A").durationMs,81);
+  assert.equal(steps.get("tool:A").status,"error");
+  assert.equal(steps.get("agent:catalog_scout").status,"running");
+  assert.ok(!JSON.stringify([...steps.values()]).includes("never copy"));
+});
+
+test("explicit guest mode never selects a saved personal key", async ()=>{
+ const {getActiveSelection}=await import("../provider-vault.mjs");
+ const vault={mode:"guest",activeProviderId:"gemini",activeModelId:"gemini-3.5-flash-lite",entries:{gemini:{apiKey:"example-only",selectedModel:"gemini-3.5-flash-lite"}}};
+ assert.equal(getActiveSelection(vault),null);
+ vault.mode="manual";
+ assert.equal(getActiveSelection(vault).apiKey,"example-only");
+});

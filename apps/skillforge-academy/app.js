@@ -1,10 +1,13 @@
+import {askConsent} from "./vendor/ag-ui-kit/consent.mjs";
+const activeHold = h => h.releaseAt ? Date.now()<h.releaseAt : Date.now()<Date.parse(h.createdAt)+1200000;
+import {issueHold} from "./reservations.js";
 import {
   COURSES,
   COURSE_GROUPS,
   DIFFICULTY_LEVELS,
   OPEN_LICENSES,
   TRACKS,
-  computeDeterministicQuote,
+  computePublicQuote,
   formatUsd,
   getLiveCalendar,
   queryCourses,
@@ -99,14 +102,14 @@ export class App {
     return {
       attributionPolicy: readText("#attribution-policy"),
       cancellationPolicy: readText("#cancellation-policy"),
-      mcpEndpointNote: readText("#mcp-endpoint-note"),
+      mcpEndpoint: "/mcp",
       deskLinkHref: doc.querySelector("#arbitermesh-link")?.getAttribute("href") || "",
     };
   }
 
   getState() {
     const cal = getLiveCalendar();
-    const quoted = computeDeterministicQuote(this.selectedTrackId, this.seats, this.includeSandboxAddon);
+    const quoted = computePublicQuote(this.selectedTrackId, this.seats, this.includeSandboxAddon);
     return {
       version: this.version,
       today: cal.today,
@@ -137,7 +140,7 @@ export class App {
         cohortDate: this.cohortDate,
         quote: quoted.ok ? quoted.quote : null,
       },
-      holds: this.holds.map((h) => ({ ...h })),
+      holds: this.holds.filter(activeHold).map(({title,seats,cohortDate,totalDisplay}) => ({title,seats,cohortDate,totalDisplay})),
       pageFacts: typeof document !== "undefined" ? App.factsIn(document) : {},
     };
   }
@@ -148,7 +151,7 @@ export class App {
     const includeSandboxAddon = args.includeSandboxAddon ?? this.includeSandboxAddon;
     const cohortDate = args.cohortDate ?? this.cohortDate;
 
-    const quoted = computeDeterministicQuote(trackId, seats, includeSandboxAddon);
+    const quoted = computePublicQuote(trackId, seats, includeSandboxAddon);
     if (!quoted.ok) {
       this.lastError = quoted.reason;
       this.render();
@@ -178,10 +181,11 @@ export class App {
   }
 
   checkHold(args) {
-    return validateHoldRequest(args, { version: this.version, holds: this.holds });
+    return validateHoldRequest(args, { version: this.version, holds: this.holds.filter(activeHold) });
   }
 
-  reserveSeat(args) {
+  async reserveSeat(args) {
+    if(this.saving)return {ok:false,reason:"A hold is already in progress."};
     const check = this.checkHold(args);
     if (!check.ok) {
       this.lastError = check.reason;
@@ -189,8 +193,18 @@ export class App {
       return check;
     }
 
-    const holdCode = `SF-${Math.random().toString(36).slice(2, 6).toUpperCase()}-${this.holds.length + 1}`;
+    this.saving=true;
+    let holdCode, releaseAt;
+    try {
+      holdCode=await (this.holdTransport || issueHold)(args,check.quote.askCents,r=>{releaseAt=r.expires+600000});
+    } catch(err) {
+      this.lastError=err.message;
+      this.render();
+      this.notify(err.message);
+      return {ok:false,reason:err.message};
+    } finally {this.saving=false;}
     const hold = {
+      releaseAt,
       holdCode,
       trackId: check.quote.trackId,
       title: check.quote.title,
@@ -224,7 +238,7 @@ export class App {
     this.holds = next;
     persistHolds(this.holds);
     this.renderBag();
-    this.notify(`Removed hold ${holdCode}`);
+    this.notify(`Removed local copy of ${holdCode}`);
   }
 
   notify(msg) {
@@ -349,7 +363,7 @@ export class App {
         <span>· ${escapeHtml(formatLearners(track.learners))} learners</span>
         <span>· ${escapeHtml(track.durationHours)}h live labs</span>
         <span>· ${escapeHtml(track.deliveryDays)}d SLA</span>
-        <span>· ${escapeHtml(track.seatsAvailable)} seats left</span>
+        <span>· ${escapeHtml(track.seatsAvailable)} seats per cohort</span>
       `;
     }
     if (modulesEl) {
@@ -412,10 +426,7 @@ export class App {
     if (document.title !== undefined) {
       document.title = `SkillForge Academy — ${total} Enterprise AI & Open Agentic Web Courses`;
     }
-    const heroDesc = document.querySelector("#sf-hero-desc");
-    if (heroDesc) {
-      heroDesc.textContent = `${total} production-grade hands-on tracks with verified open-source attribution licenses (Apache-2.0, CC-BY-4.0, MIT), deterministic team volume discounts, and live cohort quoting.`;
-    }
+
     const browseCta = document.querySelector("#sf-hero-browse-cta");
     if (browseCta) browseCta.textContent = `Browse ${total} Courses`;
     const searchEl = document.querySelector("#sf-search-input");
@@ -439,7 +450,7 @@ export class App {
     const dateSelect = document.querySelector("#cohort-date-select");
 
     if (quoteEl) {
-      const quoted = computeDeterministicQuote(this.selectedTrackId, this.seats, this.includeSandboxAddon);
+      const quoted = computePublicQuote(this.selectedTrackId, this.seats, this.includeSandboxAddon);
       if (quoted.ok) {
         const q = quoted.quote;
         const track = COURSES.find((c) => c.id === q.trackId);
@@ -457,7 +468,7 @@ export class App {
             <span>Volume Discount (${discountPct}%)</span>
             <strong>${savingsCents > 0 ? `-${formatUsd(savingsCents)}` : "$0.00"}</strong>
           </div>
-          <div class="quote-row total"><span>Total Ask (v${this.version})</span><strong>${q.askDisplay}</strong></div>
+          <div class="quote-row total"><span>Team total</span><strong>${q.askDisplay}</strong></div>
         `;
       }
     }
@@ -504,17 +515,10 @@ export class App {
     const countBadge = document.querySelector("#sf-bag-count");
     const summaryEl = document.querySelector("#sf-bag-summary");
     const listEl = document.querySelector("#sf-bag-list");
-    const totalCents = this.holds.reduce((sum, h) => sum + (Number(h.totalCents) || 0), 0);
-
-    if (countBadge) {
-      countBadge.textContent = String(this.holds.length);
-      countBadge.hidden = this.holds.length === 0;
-    }
-    if (summaryEl) {
-      summaryEl.textContent = this.holds.length
-        ? `${this.holds.length} hold${this.holds.length === 1 ? "" : "s"} · ${formatUsd(totalCents)} total`
-        : "0 holds saved locally";
-    }
+    const active=this.holds.filter(activeHold);
+    const totalCents=active.reduce((sum,h)=>sum+Number(h.totalCents||0),0);
+    if(countBadge){ countBadge.textContent=String(active.length); countBadge.hidden=!active.length; }
+    if(summaryEl)summaryEl.textContent=active.length+" active · "+formatUsd(totalCents)+" · "+(this.holds.length-active.length)+" archived";
     if (!listEl) return;
 
     listEl.innerHTML = "";
@@ -534,7 +538,7 @@ export class App {
       item.className = "hold-item";
       item.innerHTML = `
         <div class="hold-item-top">
-          <div class="hold-item-title">${escapeHtml(h.title)}</div>
+          <div class="hold-item-title">${activeHold(h)?"":"Archived · "}${escapeHtml(h.title)}</div>
           <span class="badge badge-cyan mono">${escapeHtml(h.holdCode)}</span>
         </div>
         <div class="hold-item-meta">
@@ -629,7 +633,7 @@ export class App {
           <div class="course-stats">
             <span class="course-rating"><span class="course-star">★</span> ${escapeHtml(track.rating.toFixed(1))}</span>
             <span>· ${escapeHtml(formatLearners(track.learners))} learners</span>
-            <span>· ${escapeHtml(track.deliveryDays)}d SLA · ${escapeHtml(track.seatsAvailable)} left</span>
+            <span>· ${escapeHtml(track.deliveryDays)}d SLA · ${escapeHtml(track.seatsAvailable)} per cohort</span>
           </div>
         `;
 
@@ -864,12 +868,14 @@ export class App {
 
     const syncSelection = () => {
       const nextTrackId = trackSelect?.value || this.selectedTrackId;
-      this.selectTrack({
+      const result=this.selectTrack({
         trackId: nextTrackId,
         seats: Number(seatsInput?.value || 1),
         includeSandboxAddon: Boolean(addonInput?.checked),
         cohortDate: dateSelect?.value || this.cohortDate,
       });
+      seatsInput?.setCustomValidity(result.ok?"":result.reason);
+      if(!result.ok){this.notify(result.reason);return;}
       this.populateCourseDialog(this.selectedTrackId);
     };
 
@@ -883,16 +889,22 @@ export class App {
     dateSelect?.addEventListener("change", syncSelection);
 
     document.querySelector("#sf-negotiate-link")?.addEventListener("click", () => {
+      if(!holdForm.reportValidity())return;
       const targetBase = resolveDeskUrl();
       if (typeof window !== "undefined") {
-        window.open(`${targetBase}?track=${encodeURIComponent(this.selectedTrackId)}`, "_blank", "noopener");
+        const query=new URLSearchParams({track:this.selectedTrackId,seats:this.seats,date:this.cohortDate,lab:this.includeSandboxAddon?"1":"0"});
+        window.open(targetBase+"?"+query, "_blank", "noopener,noreferrer");
       }
     });
 
-    holdForm?.addEventListener("submit", (event) => {
+    holdForm?.addEventListener("submit", async (event) => {
       event.preventDefault();
-      const quoted = computeDeterministicQuote(this.selectedTrackId, this.seats, this.includeSandboxAddon);
-      const res = this.reserveSeat({
+      const quoted = computePublicQuote(this.selectedTrackId, this.seats, this.includeSandboxAddon);
+      if(!quoted.ok){this.notify(quoted.reason);return;}
+      const version=this.version;
+      if(!await askConsent("Review demo hold",quoted.quote.title+" · "+this.seats+" seats · "+this.cohortDate+" · "+(this.includeSandboxAddon?"with lab":"without lab")+"\n"+quoted.quote.askDisplay+" total. Temporary hold only. No charge or enrollment.","Confirm demo hold"))return;
+      if(version!==this.version){this.notify("Selection changed. Review again.");return;}
+      const res = await this.reserveSeat({
         trackId: this.selectedTrackId,
         seats: this.seats,
         includeSandboxAddon: this.includeSandboxAddon,
@@ -917,6 +929,7 @@ export function initPage() {
   App.page = page;
   if (typeof document !== "undefined") {
     page.bindDom();
+    if(typeof window!=="undefined" && window.setInterval)window.setInterval(()=>page.renderBag(),30000);
     page.render();
   }
   return page;

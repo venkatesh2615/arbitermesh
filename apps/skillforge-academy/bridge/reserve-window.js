@@ -1,6 +1,7 @@
+import {issueHold} from "../reservations.js";
 import {
   TRACKS,
-  computeDeterministicQuote,
+  computePublicQuote,
   getLiveCalendar,
 } from "../catalog.js";
 
@@ -28,7 +29,7 @@ export class ReserveWindow {
     return {
       name: "hold_partner_cohort",
       description:
-        "Reserve a SkillForge Academy cohort hold in one call from a partner site. Call get_catalog_state and quote_cohort_bundle first. Opens a window on SkillForge Academy where the visitor reviews details and enters their own name and email, so never ask for them. Returns only a hold reference and summary.",
+        "Reserve a SkillForge Academy cohort hold in one call from a partner site. Call get_catalog_state and quote_cohort_bundle first. Opens a window on SkillForge Academy where the visitor reviews details and uses demo contact details, so never ask for them. Returns only a hold reference and summary.",
       effect: "irreversible",
       availability: "bridge",
       callerOrigins: ReserveWindow.CALLERS,
@@ -68,7 +69,7 @@ export class ReserveWindow {
   }
 
   static start(args, context) {
-    const quoted = computeDeterministicQuote(args.trackId, args.seats, Boolean(args.includeSandboxAddon));
+    const quoted = computePublicQuote(args.trackId, args.seats, Boolean(args.includeSandboxAddon));
     if (!quoted.ok) return { ok: false, reason: quoted.reason };
 
     const validDates = getLiveCalendar().cohorts.map((c) => c.iso);
@@ -120,12 +121,12 @@ export class ReserveWindow {
       </section>
       <form id="bridge-reserve-form" class="bridge-form">
         <div class="field">
-          <label for="bw-name">Full Name</label>
-          <input id="bw-name" type="text" required maxlength="80" autocomplete="name" placeholder="Alex Mercer" />
+          <label for="bw-name">Demo learner</label>
+          <input id="bw-name" type="text" required maxlength="80" readonly value="Demo Learner" placeholder="Alex Mercer" />
         </div>
         <div class="field">
-          <label for="bw-email">Work or Personal Email</label>
-          <input id="bw-email" type="email" required maxlength="120" autocomplete="email" placeholder="alex@example.org" />
+          <label for="bw-email">Demo email</label>
+          <input id="bw-email" type="email" required maxlength="120" readonly value="demo@example.org" placeholder="alex@example.org" />
         </div>
         <p id="bw-error" class="error-text" hidden></p>
         <div class="bridge-actions">
@@ -156,7 +157,7 @@ export class ReserveWindow {
       window.close();
     });
 
-    form.addEventListener("submit", (event) => {
+    form.addEventListener("submit", async (event) => {
       event.preventDefault();
       const name = main.querySelector("#bw-name").value.trim();
       const email = main.querySelector("#bw-email").value.trim();
@@ -165,7 +166,11 @@ export class ReserveWindow {
         errEl.hidden = false;
         return;
       }
-      const holdRef = `SF-${Math.random().toString(36).slice(2, 6).toUpperCase()}-BR`;
+      if(form.inert)return;
+      form.inert=true;
+      let holdRef;
+      try {holdRef=await issueHold(state.args,state.quote.askCents)}
+      catch(err){errEl.textContent=err.message;errEl.hidden=false;form.inert=false;return}
       finish({
         ok: true,
         holdCode: holdRef,

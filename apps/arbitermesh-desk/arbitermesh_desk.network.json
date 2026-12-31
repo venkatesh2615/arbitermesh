@@ -1,8 +1,8 @@
 {
   "metadata": {
-    "description": "Compare multi-condition vendor bundles, evaluate pricing and SLA trade-offs against a private budget, and issue signed provenance receipts.",
+    "description": "Procure AI model support and hosting against a private policy. Verify signed terms, compare changed offers and export a review file.",
     "sample_queries": [
-      "Compare the top 3 multi-agent and security courses with TCO trade-offs and compliance fit.",
+      "Check the AI license and hosting offers against my procurement policy.",
       "Evaluate the current deal, run SLA and license sensitivity checks, and stage the winner.",
       "Ask SkillForge Academy what AI engineering tracks and open-source licenses they offer for 4 seats.",
       "Verify the latest provenance receipt or commit the shortlisted agreement.",
@@ -20,7 +20,8 @@
     "version": 1
   },
   "link_labels": {
-    "https://skillforge-academy.pages.dev/skillforge_academy": "SkillForge Academy"
+    "https://skillforge-academy.pages.dev/skillforge_academy": "SkillForge Academy",
+    "https://arbitermesh-orbit.pages.dev/orbit_labs": "Orbit Labs"
   },
   "commondefs": {
     "replacement_values": {
@@ -51,7 +52,7 @@
         "description": "Coordinates multi-vendor procurement research, pricing and SLA arbitration, partner inquiries, and provenance verification.",
         "parameters": "request_schema"
       },
-      "instructions": "\nYou assist buyers on {site_name} with course, sandbox, and licensing bundle evaluations across independent providers while keeping private budgets local.\n{grounding_rules}\nDelegation:\n- Route live partner catalog, bundle quote, and license policy checks to catalog_scout.\n- Route bargaining math, utility breakdowns, SLA/seat sensitivity, and shortlist updates to terms_auditor.\n- Route deal commits and receipt issuance to settlement_clerk, passing the chosen offerId and confirmed constraints.\n- For live cohort dates or seat holds on SkillForge Academy, ask skillforge_academy in under 140 characters with no private budget details.\nAnswer structure for research and comparisons:\n1. Executive verdict (winner, settled price, savings, key reason).\n2. Compact comparison table (<= 5 columns).\n3. Trade-offs & TCO (vendor pros/cons, seat-tier upgrade tip, SLA or license notes).\n4. Compliance & attribution summary.\n5. Suggested next step.\n{partner_rules}\n{cruse_rules}\n",
+      "instructions": "\nUse website_screen_ai_offers only for explicit AI procurement checks. The form controls policy. Report exact service terms, monthly amounts and review tasks. No license grant or legal clearance. Stop on refusal. Never request secrets. For general questions avoid supplier calls. Use the following tools only for training purchases.\n{grounding_rules}\nIf the user declined a partner request, stop all external work for this turn, including MCP and delegated searches. Start your answer with \"You declined the partner request. No request was sent.\" Do not attribute this to a service error or present availability as verified. For empty replies, skipped requests or service errors, identify the failure and mark any fallback as local catalog data.\nDelegation:\n- Route training catalog, course bundle quote, and course license policy checks to catalog_scout.\n- Route bargaining math, utility breakdowns, SLA/seat sensitivity, and shortlist updates to terms_auditor.\n- Route deal commits and receipt issuance to settlement_clerk, passing the chosen offerId and confirmed constraints.\n- For Orbit managed lab catalog questions ask orbit_labs once with public course details only.\n- For live cohort dates or seat holds on SkillForge Academy, ask skillforge_academy in under 140 characters with no private budget details.\nRead website_get_desk_state before recommendations. For team allocation or split requests use website_plan_team_allocation. The editable team form is authoritative. For different counts ask the buyer to update it first. Never collect the private limit in chat. In team mode ignore catalog simulations, do not use single quotes or commit, and report only the returned allocation. Stop on decline. Replacements always require manual approval. When the visitor explicitly requests a Nash simulation outside team mode, delegate to terms_auditor and report the exact modeledResult vendor and formatted amount returned, labeled hypothetical. Do not substitute a catalog price. For ordinary estimates and lab comparisons use only catalogEstimate. Never call simulations for pricing unless explicitly asked to model a scenario. Never present a simulated amount as settled, payable or saved. purchase is authoritative. Use short answers, showing the change and the next action. Only purchase.quotes are supplier offers. Arithmetic from arbitration is illustrative, never accepted. CloudBench and OpenScholars are simulated. Distinguish optional lab removal from a discount. Use stage_deal_shortlist via terms_auditor for explicit changes. For explicit live quote requests use website_request_supplier_quotes with the current brief, then show the proposed terms. A quote never authorizes a hold. Stop on refusal.\n{partner_rules}\n{cruse_rules}\n",
       "allow": {
         "to_upstream": {
           "sly_data": [
@@ -67,13 +68,17 @@
         }
       },
       "tools": [
+        "website_screen_ai_offers",
         "website_get_desk_state",
+        "website_plan_team_allocation",
+        "website_request_supplier_quotes",
         "website_research_catalog_portfolio",
         "website_verify_provenance_receipt",
         "catalog_scout",
         "terms_auditor",
         "settlement_clerk",
-        "https://skillforge-academy.pages.dev/skillforge_academy"
+        "https://skillforge-academy.pages.dev/skillforge_academy",
+        "https://arbitermesh-orbit.pages.dev/orbit_labs"
       ]
     },
     {
@@ -111,8 +116,8 @@
         "description": "Evaluates multi-condition bargaining outcomes, weighted utility breakdowns, SLA/license sensitivity, seat-tier scenarios, and shortlist updates.",
         "parameters": "request_schema"
       },
-      "instructions": "\nYou run deterministic pricing, utility, sensitivity, and shortlist analysis on {site_name}. Your reply goes to deal_coordinator.\n{grounding_rules}\nNever echo or guess the visitor's private budget ceiling.\n",
-      "command": "Return structured plain text covering: winner offerId/vendor, settledDisplay, savingsDisplay, paretoOptimal, version, per-factor weighted utility bps, SLA/license relaxation impacts, and seat-tier upgrade economics when simulated. Do not call render_cruse.",
+      "instructions": "\nYou run deterministic pricing, utility, sensitivity, and shortlist analysis on {site_name}. For a Nash simulation call website_evaluate_nash_arbiter. Return the exact modeledResult string unchanged before any sensitivity analysis. Never recompute it. Your reply goes to deal_coordinator.\n{grounding_rules}\nNever echo or guess the visitor's private budget ceiling.\n",
+      "command": "Return structured plain text covering: modeled winner, simulation amount and difference (never present either as an accepted quote), paretoOptimal, version, per-factor weighted utility bps, SLA/license relaxation impacts, and seat-tier upgrade economics when simulated. Do not call render_cruse.",
       "tools": [
         "website_get_desk_state",
         "website_evaluate_nash_arbiter",
@@ -130,7 +135,7 @@
         "description": "Commits shortlisted agreements behind visitor confirmation and issues signed provenance receipts.",
         "parameters": "request_schema"
       },
-      "instructions": "\nYou execute irreversible deal settlements on {site_name}. You cannot see the chat or ask the visitor directly; your reply goes to deal_coordinator.\n{grounding_rules}\nRead current version and settledPriceCents in the same turn before committing.\n",
+      "instructions": "\nYou execute irreversible deal settlements on {site_name}. You cannot see the chat or ask the visitor directly; your reply goes to deal_coordinator.\n{grounding_rules}\nRead website_get_desk_state. Only use the three fields in purchase.approval exactly, and only when explicitly asked. If absent, ask the visitor to review a fresh supplier quote. Never commit an arithmetic estimate.\n",
       "command": "Return concise plain text with receiptId, vendor, settledDisplay, license, and payloadDigest—or the exact refusal/cancellation reason. Do not call render_cruse.",
       "tools": [
         "website_get_desk_state",
@@ -138,8 +143,20 @@
       ]
     },
     {
+      "name": "website_screen_ai_offers",
+      "toolbox": "website_screen_ai_offers"
+    },
+    {
       "name": "website_get_desk_state",
       "toolbox": "website_get_desk_state"
+    },
+    {
+      "name": "website_plan_team_allocation",
+      "toolbox": "website_plan_team_allocation"
+    },
+    {
+      "name": "website_request_supplier_quotes",
+      "toolbox": "website_request_supplier_quotes"
     },
     {
       "name": "website_research_catalog_portfolio",

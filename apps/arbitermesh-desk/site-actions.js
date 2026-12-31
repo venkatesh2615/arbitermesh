@@ -8,10 +8,11 @@ const TRACK_IDS = COURSES.map((c) => c.id);
  * Registers ArbiterMesh Desk page-local actions and private-context read/write rules.
  */
 export function registerActions(actions) {
+  actions.register({name:"screen_ai_offers",effect:"write",description:"Screen signed model support and hosting offers for an explicit AI procurement request. Browser asks permission first. Does not reserve or clear deployment. Use only the active buyer form.",inputSchema:{type:"object",additionalProperties:false,properties:{}},execute:()=>App.page.purchase.screenAI()});
   actions.register({
     name: "get_desk_state",
     description:
-      "Read the current mandate, multi-vendor comparison matrix, Pareto frontier, version counter, receipts, and partner link. Pass detail 'research' (default) for the active course dossier, vendor trade-offs, compliance tags, license obligations, and compact 24-course index; pass 'summary' for a lean snapshot. Private budget remains redacted. Call before answering or committing.",
+      "Read the current mandate, published estimates with and without a lab, signed quote state, version counter, receipts, and partner link. Pass detail 'research' (default) for the active course dossier, vendor trade-offs, compliance tags, license obligations, and compact 24-course index; pass 'summary' for a lean snapshot. Private budget remains redacted. Call before answering or committing.",
     effect: "read",
     slyData: {
       reads: ["buyer_budget_ceiling", "cost_center_code"],
@@ -27,14 +28,14 @@ export function registerActions(actions) {
     },
     execute: (args = {}, context) => {
       if (!App.page) throw new Error("ArbiterMesh Desk is not initialized.");
-      return App.page.getPublicState(context?.slyData || {}, args);
+      return safeAnalysis(App.page.getPublicState(context?.slyData || {}, args));
     },
   });
 
   actions.register({
     name: "evaluate_nash_arbiter",
     description:
-      "Run deterministic integer-cent bargaining and Pareto evaluation using the visitor's private budget ceiling, plus per-factor utility weights and SLA/license sensitivity scenarios. Never asks for or outputs the private ceiling.",
+      "Simulate illustrative integer-cent bargaining and Pareto evaluation using the visitor's private budget ceiling, plus per-factor utility weights and SLA/license sensitivity scenarios. Never asks for or outputs the private ceiling.",
     effect: "read",
     slyData: {
       reads: ["buyer_budget_ceiling", "cost_center_code"],
@@ -57,7 +58,10 @@ export function registerActions(actions) {
         : null;
       const result = App.page.runArbiterReadOnly(args, customVault);
       return {
-        ...result,
+        modeledResult:result.arbitration?.winner?.settledDisplay
+          ? "Hypothetical only · "+result.arbitration.winner.vendor+" · "+result.arbitration.winner.settledDisplay
+          : "No feasible simulated offer",
+        ...safeAnalysis(result),
         sly_data: {
           buyer_budget_ceiling: App.page.engine.privateVault.buyerCeilingCents,
         },
@@ -128,6 +132,20 @@ export function registerActions(actions) {
   });
 
   actions.register({
+    name:"plan_team_allocation",
+    description:"Open or compare the team brief using provider-specific rules, private constraints and explicit consent. Returns a proposed split for manual approval only. Never executes a hold.",
+    effect:"write",inputSchema:{type:"object",properties:{},additionalProperties:false},
+    execute:()=>App.page.purchase.planTeam(),
+  });
+  actions.register({
+    name:"request_supplier_quotes",
+    effect:"write",
+    description:"Request fresh signed terms for the current brief after visitor consent and stage the best eligible quote for review. Never places a hold.",
+    inputSchema:{type:"object",additionalProperties:false,properties:{supplier:{type:"string",enum:["SkillForge Academy","Orbit Labs"]}}},
+    execute: args=>App.page.purchase.quoteForReview(args),
+  });
+
+  actions.register({
     name: "stage_deal_shortlist",
     description:
       "Update mandate constraints or shortlist a feasible offer on the comparison matrix. Call only when the visitor asks to change constraints or shortlist an option.",
@@ -146,7 +164,8 @@ export function registerActions(actions) {
     },
     execute: (args = {}) => {
       if (!App.page) throw new Error("ArbiterMesh Desk is not initialized.");
-      return App.page.stageShortlist(args);
+      const {arbitration,...draft}=App.page.stageShortlist(args);
+      return safeAnalysis(draft);
     },
   });
 
@@ -188,7 +207,7 @@ export function registerActions(actions) {
       properties: {
         offerId: { type: "string", description: "Shortlisted offerId from current state." },
         expectedVersion: { type: "integer", minimum: 1, description: "Current desk version." },
-        expectedTotalCents: { type: "integer", minimum: 1, description: "Settled price in cents." },
+        expectedTotalCents: { type: "integer", minimum: 1, description: "Supplier approval total in cents." },
       },
     },
     execute: async (args, context) => {
@@ -196,4 +215,8 @@ export function registerActions(actions) {
       return App.page.commitDeal(args, context?.slyData || {});
     },
   });
+}
+
+function safeAnalysis(value) {
+  return JSON.parse(JSON.stringify(value,(key,item)=>["sellerSurplusCents","nashProduct","floorCents","floorDisplay"].includes(key)?undefined:item));
 }

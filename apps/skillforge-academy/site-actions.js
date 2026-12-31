@@ -1,3 +1,4 @@
+import {catalog as aiRates} from "./vendor/arbiter-kit/licensing.mjs";
 import { App } from "./app.js";
 import {
   ENTERPRISE_TERMS,
@@ -14,6 +15,7 @@ const TRACK_IDS = TRACKS.map((t) => t.id);
  * Registers SkillForge Academy's page-local actions with the browser agent runtime.
  */
 export function registerActions(actions) {
+  actions.register({name:"read_ai_terms",effect:"read",description:"Published AI service terms, monthly USD cents and evidence references. Fictional services. No legal advice.",inputSchema:{type:"object",properties:{},additionalProperties:false},execute:()=>({demo:true,items:aiRates(typeof document!=="undefined"&&document.documentElement.hasAttribute("data-managed")?1:0).map(({commercial,dpa,...item})=>({...item,...(dpa===undefined?{rights:commercial?"Apache-2.0 terms apply. Support fees grant no additional rights.":"Only research or evaluation under the public grant. Request separate commercial permission."}:{processorTerms:dpa?"Offered for review only. No agreement has been executed.":"Unavailable."})}))})});
   actions.register({
     name: "get_catalog_state",
     description:
@@ -121,15 +123,15 @@ export function registerActions(actions) {
         seats: { type: "integer", minimum: 1, maximum: 25, description: "Seat count." },
         includeSandboxAddon: { type: "boolean", description: "Include 30-day cloud sandbox." },
         cohortDate: { type: "string", description: "ISO cohort date (YYYY-MM-DD)." },
-        contactName: { type: "string", minLength: 1, maxLength: 80, description: "Visitor full name." },
-        contactEmail: { type: "string", minLength: 3, maxLength: 120, description: "Visitor email address." },
+        contactName: { type: "string", minLength: 1, maxLength: 80, description: "Use Demo Learner." },
+        contactEmail: { type: "string", minLength: 3, maxLength: 120, description: "Use demo@example.org." },
         expectedVersion: { type: "integer", minimum: 1, description: "Current selection version from get_catalog_state." },
         expectedTotalCents: { type: "integer", minimum: 1, description: "Quoted total askCents from quote_cohort_bundle." },
       },
     },
     execute: (args) => {
       if (!App.page) throw new Error("SkillForge page state is not initialized.");
-      return App.page.reserveSeat(args);
+      return App.page.reserveSeat({...args,contactName:"Demo Learner",contactEmail:"demo@example.org"});
     },
   });
 }

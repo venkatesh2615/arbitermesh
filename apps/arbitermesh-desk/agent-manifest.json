@@ -5,7 +5,7 @@
       "name": "arbitermesh_desk",
       "front_man": "deal_coordinator",
       "hocon": "./arbitermesh_desk.network.json",
-      "description": "Compare multi-condition vendor bundles, evaluate pricing and SLA trade-offs against a private budget, and issue signed provenance receipts.",
+      "description": "Procure AI model support and hosting against a private policy. Verify signed terms, compare changed offers and export a review file.",
       "tags": [
         "agentified-website",
         "multi-condition-arbiter",
@@ -13,7 +13,7 @@
         "mcp-client"
       ],
       "sample_queries": [
-        "Compare the top 3 multi-agent and security courses with TCO trade-offs and compliance fit.",
+        "Check the AI license and hosting offers against my procurement policy.",
         "Evaluate the current deal, run SLA and license sensitivity checks, and stage the winner.",
         "Ask SkillForge Academy what AI engineering tracks and open-source licenses they offer for 4 seats.",
         "Verify the latest provenance receipt or commit the shortlisted agreement.",
@@ -27,12 +27,13 @@
     "byok_router": "https://api.otari.ai/api/v1"
   },
   "allowed_peers": [
-    "https://skillforge-academy.pages.dev"
+    "https://skillforge-academy.pages.dev",
+    "https://arbitermesh-orbit.pages.dev"
   ],
   "peer_policy": {
     "mode": "closed",
     "deny_origins": [],
-    "note": "Calls only SkillForge Academy (peer network and Streamable HTTP /mcp) in allowed_peers after visitor consent."
+    "note": "Calls SkillForge Academy and Orbit Labs (peer network and Streamable HTTP /mcp) in allowed_peers after visitor consent."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",
@@ -75,11 +76,14 @@
     "module": "./site-actions.js",
     "bridge": "./bridge/action-bridge.html",
     "agentTools": [
+      "screen_ai_offers",
       "get_desk_state",
       "evaluate_nash_arbiter",
       "research_catalog_portfolio",
       "simulate_bundle_scenarios",
       "stage_deal_shortlist",
+      "plan_team_allocation",
+      "request_supplier_quotes",
       "verify_provenance_receipt",
       "commit_deal_agreement"
     ]

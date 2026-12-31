@@ -155,6 +155,7 @@ export class DeskEngine {
     const vault = customVault ? { ...this.privateVault, ...customVault } : this.privateVault;
     const offers = buildCandidateOffers(this.mandate);
     this.lastArbitration = arbitrateBundle(offers, this.mandate, vault);
+    this.shortlistedOfferId = null;
     if (this.lastArbitration.winner) {
       this.shortlistedOfferId = this.lastArbitration.winner.offerId;
     }
@@ -203,7 +204,7 @@ export class DeskEngine {
         vendor: r.settlement?.vendor,
         settledDisplay: formatUsd(r.settlement?.settledPriceCents || 0),
         license: r.settlement?.license,
-        payloadDigest: r.integrity?.payloadDigest,
+        payloadDigest: r.payloadDigest,
         createdAt: r.createdAt,
       })),
       recentConsentDecisions: this.consentLog.slice(-5).map((c) => ({
@@ -299,7 +300,14 @@ export class DeskEngine {
   /**
    * Stage a candidate offer and/or update mandate weights/constraints on the page.
    */
-  stageShortlist({ offerId, maxDeliveryDays, requireOpenLicense, seats, trackId, includeSandboxAddon } = {}) {
+  stageShortlist(args={}) {
+    const draft = Object.assign(new DeskEngine(),this,{mandate:{...this.mandate,skillforgeLiveQuote:null}});
+    const out=draft.applyShortlist(args);
+    if(out.ok) Object.assign(this,draft);
+    return out;
+  }
+
+  applyShortlist({ offerId, maxDeliveryDays, requireOpenLicense, seats, trackId, includeSandboxAddon } = {}) {
     if (trackId !== undefined) {
       if (!COURSES.some((c) => c.id === trackId)) {
         return { ok: false, reason: `Unknown track "${trackId}".`, field: "trackId" };
@@ -344,7 +352,14 @@ export class DeskEngine {
    * Read-only validation check run both before the confirmation dialog and inside commit.
    */
   checkCommit({ offerId, expectedVersion, expectedTotalCents }) {
-    const targetId = offerId || this.shortlistedOfferId;
+    if (!offerId || !Number.isInteger(expectedVersion) || !Number.isInteger(expectedTotalCents)) return {ok:false,reason:"Missing offer, version or total."};
+    const q=this.confirmed;
+    if(q && q.id===offerId && q.version===this.version && this.version===expectedVersion && q.amount===expectedTotalCents && q.amount<=this.privateVault.buyerCeilingCents && q.trackId===this.mandate.trackId && q.seats===this.mandate.seats) {
+      return {ok:true,offer:{offerId:q.id,vendor:q.vendor,title:q.title,origin:q.origin,license:q.license,
+        askDisplay:q.total,settledPriceCents:q.amount,settledDisplay:q.total,savingsDisplay:"—",deliveryDays:COURSES.find(t=>t.id===q.trackId).deliveryDays}};
+    }
+    if(q)return {ok:false,reason:"Confirmed terms no longer match this brief."};
+    const targetId = offerId;
     const target = this.lastArbitration?.evaluated?.find((o) => o.offerId === targetId);
     if (!target) {
       return { ok: false, reason: `Offer "${targetId}" is not in the current shortlist.`, field: "offerId" };
@@ -374,6 +389,7 @@ export class DeskEngine {
    */
   async commitAgreement(args, slyContext = {}) {
     const check = this.checkCommit(args);
+    if (!this.confirmed || this.confirmed.version!==this.version || this.confirmed.hold!==slyContext.verified_partner_hold || !this.confirmed.hold || this.confirmed.id!==args.offerId || this.confirmed.amount!==args.expectedTotalCents) return {ok:false,reason:"A matching supplier confirmation is required."};
     if (!check.ok) return check;
 
     if (!this.signingIdentity) {
@@ -394,12 +410,13 @@ export class DeskEngine {
       mandateSummary: {
         trackId: this.mandate.trackId,
         seats: this.mandate.seats,
-        includeSandboxAddon: this.mandate.includeSandboxAddon,
-        maxDeliveryDays: this.mandate.maxDeliveryDays,
-        requireOpenLicense: this.mandate.requireOpenLicense,
+        includeSandboxAddon: this.confirmed.includeSandboxAddon,
+        cohortDate:this.confirmed.cohortDate,
+        license:this.confirmed.license,
       },
       settlement: {
         offerId: offer.offerId,
+        supplierProof:this.confirmed.proof||null,
         vendor: offer.vendor,
         title: offer.title,
         settledPriceCents: offer.settledPriceCents,
@@ -407,6 +424,8 @@ export class DeskEngine {
         savingsDisplay: offer.savingsDisplay,
         deliveryDays: offer.deliveryDays,
         license: offer.license,
+        cohortDate:this.confirmed.cohortDate,
+        quoteExpires:this.confirmed.expires,
         partnerHoldRef: slyContext.verified_partner_hold || null,
       },
       sources,

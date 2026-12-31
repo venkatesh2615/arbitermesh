@@ -13,7 +13,7 @@ const bundles = [
       "nash-arbiter.mjs",
       "sly-guard.mjs",
       "provenance-receipt.mjs",
-      "arbiter-badge.mjs",
+      "arbiter-badge.mjs", "supplier.mjs", "allocation.mjs","licensing.mjs",
     ],
   },
   {
@@ -32,6 +32,7 @@ const bundles = [
     sub: "ag-ui-kit",
     files: [
       "index.mjs",
+      "bundle-panel.mjs", "consent.mjs",
       "ag-ui-adapter.mjs",
       "thread-store.mjs",
       "markdown-stream.mjs",

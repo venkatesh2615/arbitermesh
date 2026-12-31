@@ -55,6 +55,7 @@ export function mountVaultModal({
   onRuntimeSync,
   onVaultChange,
   onNotify,
+  onActivated,
   relayOrigin = "",
   otariConnect = null,
   openrouterConnect = null,
@@ -84,7 +85,8 @@ export function mountVaultModal({
     dialog.innerHTML = `
       <div class="vd-shell">
         <aside class="vd-sidebar" aria-label="Configured AI providers">
-          <div class="vd-side-title">API Key Vault</div>
+          <button type="button" id="vd-guest" class="btn btn-secondary btn-sm" hidden>Use guest AI</button>
+          <div class="vd-side-title">Personal providers</div>
           <div id="vd-provider-list" style="display:flex;flex-direction:inherit;gap:4px;"></div>
         </aside>
         <div class="vd-main">
@@ -95,9 +97,9 @@ export function mountVaultModal({
             </div>
             <button type="button" id="vd-close-btn" class="icon-btn" aria-label="Close API Key Vault">✕</button>
           </div>
-          <div class="vd-body">
+          <div class="vd-body"><p id="vd-guest-note" hidden class="small muted">Guest uses Gemini 3.5 Flash-Lite with shared limits. Saving a personal key stores it in this browser and switches to your own provider. Returning to guest keeps saved keys until removed.</p>
             <div id="vd-oauth-bar" hidden style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:9px 11px;border-radius:10px;background:var(--bg-elevated);border:1px solid var(--border);">
-              <span class="small muted" style="font-weight:600;margin-right:auto;">One-click PKCE sign-in:</span>
+              <span class="small muted" style="font-weight:600;margin-right:auto;">Sign in</span>
               <button type="button" id="vd-oauth-otari-us" class="btn btn-secondary btn-sm" hidden>Connect with Otari (US)</button>
               <button type="button" id="vd-oauth-otari-eu" class="btn btn-secondary btn-sm" hidden>Connect with Otari (EU)</button>
               <button type="button" id="vd-oauth-openrouter" class="btn btn-secondary btn-sm" hidden>Connect with OpenRouter</button>
@@ -142,11 +144,11 @@ export function mountVaultModal({
 
             <div class="field">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                <label for="vd-api-key">API Key (auto-detects provider on paste · stored locally only)</label>
+                <label for="ns-key">API key</label>
                 <a id="vd-key-link" href="#" target="_blank" rel="noopener noreferrer" class="small" style="color:var(--brand-accent);font-weight:600;text-decoration:none;">Get key ↗</a>
               </div>
               <div style="display:flex;gap:8px;">
-                <input id="vd-api-key" data-agent-check="key" type="password" autocomplete="off" placeholder="Paste API key…" style="flex:1 1 auto;" />
+                <input id="ns-key" data-agent-check="key" type="password" autocomplete="off" placeholder="Paste API key…" style="flex:1 1 auto;" />
                 <button type="button" id="vd-show-key" class="btn btn-secondary btn-sm" aria-pressed="false" style="height:36px;">Show</button>
               </div>
             </div>
@@ -161,7 +163,7 @@ export function mountVaultModal({
                 <select id="vd-model-select"></select>
               </div>
               <div class="field">
-                <label for="vd-model-custom">Selected / Custom Model ID</label>
+                <label for="vd-model-custom">Model ID</label>
                 <input id="vd-model-custom" type="text" placeholder="Auto-filled on paste or Fetch Models…" />
               </div>
             </div>
@@ -183,13 +185,14 @@ export function mountVaultModal({
               <span id="vd-ready-summary" class="small muted mono">0 provider keys ready</span>
             </div>
 
+            <small>Saving keeps this key in this browser. Use a private device and a key with a spending limit.</small>
             <div id="vd-status" class="vd-banner vd-banner-info" hidden role="status" aria-live="polite"></div>
           </div>
           <div class="vd-footer">
             <button type="button" id="vd-remove-btn" class="btn btn-ghost btn-sm">Remove Key</button>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" id="vd-fetch-btn" class="btn btn-secondary">Verify &amp; Fetch Models</button>
-              <button type="button" id="vd-use-btn" data-agent-check="key-save" class="btn btn-primary">Save &amp; Set Active</button>
+              <button type="button" id="vd-fetch-btn" class="btn btn-secondary">Check models</button>
+              <button type="button" id="ns-apply" data-agent-check="key-save" class="btn btn-primary">Save &amp; use</button>
             </div>
           </div>
         </div>
@@ -200,8 +203,8 @@ export function mountVaultModal({
     // Ensure conformance and accessibility attributes exist even on pre-mounted markup.
     dialog.setAttribute("role", "dialog");
     dialog.setAttribute("aria-modal", "true");
-    dialog.querySelector("#vd-api-key")?.setAttribute("data-agent-check", "key");
-    dialog.querySelector("#vd-use-btn")?.setAttribute("data-agent-check", "key-save");
+    dialog.querySelector("#ns-key")?.setAttribute("data-agent-check", "key");
+    dialog.querySelector("#ns-apply")?.setAttribute("data-agent-check", "key-save");
   }
 
   let vault = loadProviderVault();
@@ -228,7 +231,7 @@ export function mountVaultModal({
   const azureVersion = dialog.querySelector("#vd-azure-version");
   const customBox = dialog.querySelector("#vd-custom-box");
   const customUrl = dialog.querySelector("#vd-custom-url");
-  const keyInput = dialog.querySelector("#vd-api-key");
+  const keyInput = dialog.querySelector("#ns-key");
   const showKeyBtn = dialog.querySelector("#vd-show-key");
   const modelSelect = dialog.querySelector("#vd-model-select");
   const liveBadge = dialog.querySelector("#vd-live-badge");
@@ -245,7 +248,7 @@ export function mountVaultModal({
   const statusEl = dialog.querySelector("#vd-status");
   const fetchBtn = dialog.querySelector("#vd-fetch-btn");
   const removeBtn = dialog.querySelector("#vd-remove-btn");
-  const useBtn = dialog.querySelector("#vd-use-btn");
+  const useBtn = dialog.querySelector("#ns-apply");
   const closeBtn = dialog.querySelector("#vd-close-btn");
 
   const setBanner = (kind, msg) => {
@@ -303,10 +306,10 @@ export function mountVaultModal({
   };
 
   const renderSidebar = () => {
-    const ready = listReadyOptions(vault);
     if (readySummary) {
-      const totalModels = ready.reduce((sum, g) => sum + g.models.length, 0);
-      readySummary.textContent = `${ready.length} key(s) ready · ${totalModels} live model(s)`;
+      const saved = loadProviderVault().entries[selectedId];
+      const draft = vault.entries[selectedId];
+      readySummary.textContent = draft?.apiKey && draft.apiKey !== saved?.apiKey ? "Unsaved key. Choose Save & use to activate." : saved?.apiKey ? "Saved on this device" : "No saved key for this provider";
     }
     listEl.innerHTML = "";
     for (const p of PROVIDER_CATALOG) {
@@ -345,7 +348,7 @@ export function mountVaultModal({
     } else if (entry.apiKey || !specOf(selectedId).keyRequired) {
       ensureDefaultModel(selectedId, entry);
     }
-    saveProviderVault(vault);
+
   };
 
   const renderHealthSection = (entry, list) => {
@@ -387,7 +390,7 @@ export function mountVaultModal({
             if ([...modelSelect.options].some((opt) => opt.value === m.id)) {
               modelSelect.value = m.id;
             }
-            saveProviderVault(vault);
+
             renderHealthSection(entry, list);
           });
           liveChipsEl.appendChild(chip);
@@ -427,6 +430,11 @@ export function mountVaultModal({
     badgeEl.textContent = p.badge;
     badgeEl.className = `badge ${p.transport === "relay" ? "badge-amber" : "badge-cyan"}`;
     noteEl.textContent = p.note;
+    if(oauthBar)oauthBar.hidden=!(p.id==="otari"&&hasOtari||p.id==="openrouter"&&hasOpenRouter);
+    if(oauthOtariUs)oauthOtariUs.hidden=p.id!=="otari"||!hasOtari;
+    if(oauthOtariEu)oauthOtariEu.hidden=p.id!=="otari"||!hasOtari;
+    if(oauthOpenRouter)oauthOpenRouter.hidden=p.id!=="openrouter"||!hasOpenRouter;
+    removeBtn.hidden=!loadProviderVault().entries[p.id]?.apiKey;
     keyLinkEl.href = p.keyUrl;
     keyLinkEl.textContent = p.id === "custom" ? "Docs ↗" : `Get ${p.shortLabel} key ↗`;
 
@@ -443,6 +451,7 @@ export function mountVaultModal({
     customUrl.value = entry.customBaseUrl || "http://localhost:11434/v1";
 
     if (!preserveKeyInput) {
+      keyInput.type="password";showKeyBtn.textContent="Show";showKeyBtn.setAttribute("aria-pressed","false");
       keyInput.value = entry.apiKey || "";
     }
     keyInput.placeholder = p.keyPlaceholder;
@@ -457,8 +466,8 @@ export function mountVaultModal({
       opt.textContent = entry.health
         ? "No live chat models responded — check quota or key"
         : fallback
-          ? `Default: ${fallback.replace(/^models\//, "")} (click Verify & Fetch to probe)`
-          : "No models fetched yet — click Verify & Fetch";
+          ? `Default: ${fallback.replace(/^models\//, "")}`
+          : "No models fetched yet — click Check models";
       modelSelect.appendChild(opt);
     } else {
       for (const m of list) {
@@ -479,6 +488,10 @@ export function mountVaultModal({
 
   const applySelectionToEngine = (selection) => {
     if (!selection) {
+      if(getEngine?.()?.top?.manifest?.llm_router?.publisher_funded){
+        byok?.saveTabByokSetup?.(null);
+        onRuntimeSync?.({key:"",router:"",model:"",label:"Guest Gemini"});
+      }
       onVaultChange?.({ vault, active: null });
       return null;
     }
@@ -545,6 +558,7 @@ export function mountVaultModal({
       return;
     }
 
+    if (!dialog.open || selectedId !== p.id || keyInput.value.trim()!==entry.apiKey) return;
     // Re-read entry from current vault in case syncFromByok() refreshed `vault` mid-probe.
     const liveEntry = draftEntry(p.id);
     const health = discovered.health;
@@ -573,7 +587,7 @@ export function mountVaultModal({
     }
 
     selectedId = p.id;
-    saveProviderVault(vault);
+
     renderDetail();
     const msg = `${p.shortLabel}: ${health.summary.text}${health.live[0]?.latencyMs ? ` · fastest ${health.live[0].latencyMs}ms` : ""}`;
     setBanner(liveEntry.verified ? "ok" : "error", msg);
@@ -621,8 +635,8 @@ export function mountVaultModal({
     }
   };
 
-  otariUs.addEventListener("click", () => { draftEntry().region = "us"; saveProviderVault(vault); renderDetail(); });
-  otariEu.addEventListener("click", () => { draftEntry().region = "eu"; saveProviderVault(vault); renderDetail(); });
+  otariUs.addEventListener("click", () => { draftEntry().region = "us"; renderDetail(); });
+  otariEu.addEventListener("click", () => { draftEntry().region = "eu"; renderDetail(); });
 
   oauthOtariUs?.addEventListener("click", () => {
     void otariConnect?.connect(reportOAuth, "us");
@@ -644,11 +658,11 @@ export function mountVaultModal({
       e.apiKey = rawKey;
       if (selectedId === "otari") e.region = det.region;
       const defaulted = ensureDefaultModel(selectedId, e);
-      saveProviderVault(vault);
+
       renderDetail({ preserveKeyInput: true });
       setBanner(
         "info",
-        `Auto-detected ${specOf().label}${defaulted ? ` · default ${defaulted.replace(/^models\//, "")}` : ""}. Click Save & Set Active or Verify & Fetch Models.`,
+        `Auto-detected ${specOf().label}${defaulted ? ` · default ${defaulted.replace(/^models\//, "")}` : ""}. Click Save & use or Check models.`,
       );
       return;
     }
@@ -662,7 +676,7 @@ export function mountVaultModal({
         modelCustom.value = defaulted;
       }
     }
-    saveProviderVault(vault);
+
     renderSidebar();
     refreshKeyManageLinks();
   });
@@ -678,7 +692,7 @@ export function mountVaultModal({
         modelCustom.value = def;
       }
     }
-    saveProviderVault(vault);
+
   });
 
   showKeyBtn.addEventListener("click", () => {
@@ -692,20 +706,31 @@ export function mountVaultModal({
     if (modelSelect.value) {
       modelCustom.value = modelSelect.value;
       draftEntry().selectedModel = modelSelect.value;
-      saveProviderVault(vault);
+
     }
   });
 
   fetchBtn.addEventListener("click", () => void runVerifyAndFetch());
 
   removeBtn.addEventListener("click", () => {
+    vault=loadProviderVault();
+    const removed=vault.entries[selectedId]?.apiKey;
+    if(removed){
+      const setup=byok?.loadTabByokSetup?.();
+      if(setup?.key===removed)byok?.saveTabByokSetup?.(null);
+      const engine=getEngine?.();
+      if(engine?.byokKey===removed){
+        engine.byokKey="";
+        if(engine.top)engine.top.llm=null;
+      }
+    }
     delete vault.entries[selectedId];
     if (vault.activeProviderId === selectedId) {
       vault.activeProviderId = listReadyOptions(vault)[0]?.providerId || "gemini";
       vault.activeModelId = "";
     }
     saveProviderVault(vault);
-    setBanner("info", `Removed ${specOf().label} key from this browser.`);
+    setBanner("info", `Removed ${specOf().label} from this vault. Revoke linked sign-ins at the provider.`);
     renderDetail();
     applySelectionToEngine(getActiveSelection(vault));
     onNotify?.(`Removed ${specOf().label} key`);
@@ -730,6 +755,8 @@ export function mountVaultModal({
     if (!entry.models.some((m) => m.id === entry.selectedModel)) {
       entry.models = [{ id: entry.selectedModel, label: entry.selectedModel.replace(/^models\//, ""), providerId: p.id }, ...entry.models];
     }
+    vault=loadProviderVault();
+    vault.entries[p.id]=entry;
     vault.mode = "manual";
     vault.activeProviderId = p.id;
     vault.activeModelId = entry.selectedModel;
@@ -737,6 +764,7 @@ export function mountVaultModal({
     const active = applySelectionToEngine(getActiveSelection(vault));
     onNotify?.(`Active: ${p.shortLabel} · ${entry.selectedModel.replace(/^models\//, "")}`);
     close();
+    onActivated?.();
     return active;
   });
 
@@ -746,15 +774,31 @@ export function mountVaultModal({
     prevFocus = document.activeElement;
     setBanner("info", "");
     renderDetail();
+    const funded=getEngine?.()?.top?.manifest?.llm_router?.publisher_funded===true;
+    for(const id of ["#vd-guest","#vd-guest-note"]){
+      const el=dialog.querySelector(id);
+      if(el)el.hidden=!funded;
+    }
     dialog.showModal?.();
     keyInput.focus();
   };
 
   const close = () => {
     if (dialog.open) dialog.close?.();
+    keyInput.value="";
+    vault=loadProviderVault();
     prevFocus?.focus?.();
   };
 
+  dialog.querySelector("#vd-guest")?.addEventListener("click",()=>{
+    if(!getEngine?.()?.top?.manifest?.llm_router?.publisher_funded)return;
+    vault=loadProviderVault();
+    vault.mode="guest";
+    saveProviderVault(vault);
+    applySelectionToEngine(null);
+    close();
+    onNotify?.("Guest Gemini active. Shared limits apply.");
+  });
   closeBtn.addEventListener("click", close);
   dialog.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
 

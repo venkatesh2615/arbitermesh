@@ -1,6 +1,7 @@
+import {catalog as aiRates} from "../vendor/arbiter-kit/licensing.mjs";
 import {
   TRACKS,
-  computeDeterministicQuote,
+  computePublicQuote,
   formatUsd,
   getLiveCalendar,
 } from "../catalog.js";
@@ -33,10 +34,11 @@ async function readPageFacts() {
  * :param actions: Bridge ActionRegistry facade.
  */
 export function registerActions(actions) {
+  actions.register({name:"read_ai_terms",availability:"bridge",callerOrigins:["*"],effect:"read",description:"Published AI service terms including support or hosting prices in USD cents. No legal clearance.",inputSchema:{type:"object",properties:{},additionalProperties:false},execute:()=>({demo:true,items:aiRates(0)})});
   actions.register({
     name: "get_catalog_state",
     description:
-      "Read SkillForge Academy public tracks, ask/floor tiers, SLA delivery days, licenses, upcoming cohort dates, and page policies. Changes nothing.",
+      "Read SkillForge Academy public tracks, public prices, SLA delivery days, licenses, upcoming cohort dates, and page policies. Changes nothing.",
     effect: "read",
     availability: "bridge",
     callerOrigins: ["*"],
@@ -58,7 +60,6 @@ export function registerActions(actions) {
           category: t.category,
           askCents: t.askCents,
           askDisplay: formatUsd(t.askCents),
-          floorCents: t.floorCents,
           deliveryDays: t.deliveryDays,
           seatsAvailable: t.seatsAvailable,
           license: t.license,
@@ -73,7 +74,7 @@ export function registerActions(actions) {
   actions.register({
     name: "quote_cohort_bundle",
     description:
-      "Compute an exact multi-seat / sandbox bundle quote with volume discounts and reserve floor bounds. Changes nothing.",
+      "Compute an exact multi-seat / sandbox bundle quote with volume discounts. Changes nothing.",
     effect: "read",
     availability: "bridge",
     callerOrigins: ["*"],
@@ -87,7 +88,7 @@ export function registerActions(actions) {
         includeSandboxAddon: { type: "boolean", description: "Include 30-day cloud sandbox." },
       },
     },
-    execute: (args) => computeDeterministicQuote(args.trackId, args.seats, Boolean(args.includeSandboxAddon)),
+    execute: (args) => computePublicQuote(args.trackId, args.seats, Boolean(args.includeSandboxAddon)),
   });
 
   actions.register(ReserveWindow.definition());

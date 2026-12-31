@@ -1,16 +1,16 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <link rel="modulepreload" href="./runtime/ui.js" />
+  <link rel="modulepreload" href="./runtime/index.js" />
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="color-scheme" content="light dark" />
-  <title>SkillForge Academy — Enterprise AI &amp; Open Agentic Web Courses</title>
+  <title>SkillForge Academy · AI procurement</title>
   <link rel="agent-manifest" type="application/json" href="/agent-manifest.json" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
-</head>
+<link rel="stylesheet" href="./academy.css"><link rel="stylesheet" href="./supply.css">
+<script>if(!location.search.includes("training")&&!/^#(review|hold|team-program|catalog-section)/.test(location.hash))document.documentElement.classList.add("procure")</script></head>
 <body>
   <header class="sf-topbar" role="banner">
     <a class="sf-brand" href="./">
@@ -27,7 +27,7 @@
     </a>
 
     <nav class="sf-nav-actions" aria-label="Primary actions">
-      <span class="badge badge-cyan hide-md">MCP Live</span>
+      <span class="badge badge-cyan hide-md">Demo academy</span>
       <button type="button" id="sf-bag-btn" class="btn btn-secondary btn-sm sf-bag-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="sf-bag-drawer" title="Open Reservations Bag" aria-label="Open Reservations Bag">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
@@ -37,10 +37,7 @@
         <span class="hide-sm">Bag</span>
         <span id="sf-bag-count" class="sf-bag-count" hidden>0</span>
       </button>
-      <button type="button" id="sf-vault-btn" class="btn btn-secondary btn-sm sf-vault-btn" aria-label="API Key Settings" title="Manage API key and live models">
-        <span class="agui-dot amber" id="sf-vault-dot" aria-hidden="true"></span>
-        <span id="sf-vault-label">API Key</span>
-      </button>
+
       <a id="arbitermesh-link" class="btn btn-secondary btn-sm hide-sm" href="https://arbitermesh-desk.pages.dev/">ArbiterMesh ↗</a>
       <button type="button" id="sf-theme-btn" class="icon-btn" aria-label="Toggle color theme" aria-pressed="false" title="Toggle light/dark theme">
         <span id="sf-theme-icon" aria-hidden="true">
@@ -51,16 +48,19 @@
     </nav>
   </header>
 
+  <div id="supply"></div>
   <section class="sf-hero" aria-labelledby="sf-hero-title">
+    <span aria-hidden="true" class="flight-path"><i class="flight"></i><i class="flight"></i><i class="flight"></i></span>
     <div class="sf-hero-inner">
       <div class="sf-hero-copy">
-        <div id="sf-hero-kicker" class="sf-hero-kicker">Open-Attribution AI Academy · Live MCP Pricing</div>
-        <h1 id="sf-hero-title">Enterprise AI &amp; Open Agentic Web Academy</h1>
-        <p id="sf-hero-desc">Production-grade hands-on tracks with verified open-source attribution licenses (Apache-2.0, CC-BY-4.0, MIT), deterministic team volume discounts, and live cohort quoting.</p>
+        <div id="sf-hero-kicker" class="sf-hero-kicker">AI training &nbsp; / &nbsp; Demo academy</div>
+        <h1 id="sf-hero-title">Bring your cloud. <em>Train together.</em></h1>
+        <p id="sf-hero-desc">Use your own cloud for the Neuro SAN team program. Reserve one to eight seats per group. Other courses offer optional sandbox access. Demo inventory.</p>
         <div class="sf-hero-cta">
-          <a id="sf-hero-browse-cta" href="#catalog-section" class="btn sf-hero-btn-primary">Browse Courses</a>
-          <button type="button" id="sf-hero-ask-btn" class="btn sf-hero-btn-ghost">Ask Copilot to Recommend</button>
+          <a id="sf-hero-browse-cta" href="#catalog-section" class="btn sf-hero-btn-primary">Browse courses</a><a href="#team-program" class="btn btn-secondary">Team rates ↓</a>
+
         </div>
+        <form class="quick-ask" role="search"><input data-agent-check="input" aria-label="Ask the assistant" maxlength="420" placeholder="Ask about price…" required><button type="submit" data-agent-check="send" aria-label="Send to assistant">Ask AI ↗</button></form>
       </div>
       <div class="sf-hero-orb" aria-hidden="true">
         <canvas id="sf-hero-orb"></canvas>
@@ -68,8 +68,14 @@
     </div>
   </section>
 
-  <main class="sf-main">
-    <section id="catalog-section" class="sf-catalog-section" aria-label="Course catalog">
+  <main class="sf-main"><div id="external" hidden></div>
+    <section id="team-program" aria-labelledby="team-heading">
+  <div><small>NEURO SAN / TEAM PROGRAM</small><h2 id="team-heading">Your infrastructure</h2><p id="team-rule">1–8 seats · Buyer cloud · Apache-2.0</p></div>
+  <label>Start date<select id="team-date"></select></label>
+  <label>Seats<select id="team-size"></select></label>
+  <div><output id="team-rate" aria-live="polite">Checking availability…</output><a href="https://arbitermesh-desk.pages.dev/?team=1" id="team-desk">Plan across providers ↗</a></div>
+</section>
+<section id="catalog-section" class="sf-catalog-section" aria-label="Course catalog">
       <div class="sf-filter-bar">
         <div id="sf-category-pills" class="sf-pills" role="tablist" aria-label="Course categories">
           <button type="button" class="sf-cat-btn active" data-group="All">All</button>
@@ -128,24 +134,13 @@
     </section>
   </main>
 
-  <footer class="sf-footer" role="contentinfo">
+  <footer class="sf-footer">
     <div class="sf-footer-inner">
-      <div class="sf-footer-top">
-        <div class="sf-footer-brand">
-          <strong>SkillForge Academy</strong>
-          <span class="small muted">Enterprise AI &amp; Open Agentic Web Training</span>
-        </div>
-        <div class="sf-footer-links">
-          <a href="#catalog-section">Catalog</a>
-          <a href="./mcp">MCP Endpoint</a>
-          <a id="sf-footer-desk-link" href="https://arbitermesh-desk.pages.dev/">ArbiterMesh Desk ↗</a>
-        </div>
-      </div>
-      <div class="sf-policy-strip">
-        <p id="attribution-policy" class="sf-policy-item">All SkillForge Academy tracks publish explicit Apache-2.0, CC-BY-4.0, or MIT attribution metadata for AI Commons receipts.</p>
-        <p id="cancellation-policy" class="sf-policy-item">Volume discounts apply automatically: 5% off for 3–4 seats and 10% off for 5+ seats. Confirmed holds cannot be modified online.</p>
-        <p id="mcp-endpoint-note" class="sf-policy-item">External agents may verify quotes via Streamable HTTP MCP 2025-06-18 at /mcp or via bridge/action-bridge.html.</p>
-      </div>
+      <div class="sf-footer-top"><strong>SkillForge Academy</strong><a href="#catalog-section">Browse courses</a><a id="sf-footer-desk-link" href="https://arbitermesh-desk.pages.dev/">Compare team prices</a></div>
+      <details><summary>Team rates and course licenses</summary>
+        <p id="cancellation-policy">Teams of 3 to 4 save 5%. Teams of 5 or more save 10%. Demo holds release inventory 10 minutes after quote expiry. No charge or enrollment.</p>
+        <p id="attribution-policy">Each course lists its Apache-2.0, CC-BY-4.0 or MIT license and attribution.</p>
+      </details>
     </div>
   </footer>
 
@@ -209,21 +204,21 @@
 
             <div class="field-2col">
               <div class="field">
-                <label for="contact-name">Contact Full Name</label>
-                <input id="contact-name" type="text" required maxlength="80" placeholder="Alex Mercer" autocomplete="name" />
+                <label for="contact-name">Demo learner</label>
+                <input id="contact-name" type="text" required maxlength="80" value="Demo Learner" readonly autocomplete="name" />
               </div>
               <div class="field">
-                <label for="contact-email">Work Email</label>
-                <input id="contact-email" type="email" required maxlength="120" placeholder="alex@example.org" autocomplete="email" />
+                <label for="contact-email">Demo contact</label>
+                <input id="contact-email" type="email" required maxlength="120" value="learner@example.org" readonly autocomplete="email" />
               </div>
             </div>
 
             <p id="form-error" class="error-text" hidden></p>
 
             <div class="sf-checkout-actions">
-              <button type="submit" class="btn btn-primary sf-btn-block">Reserve Cohort Hold</button>
+              <button type="submit" class="btn btn-primary sf-btn-block">Review demo hold</button>
               <div class="sf-checkout-secondary">
-                <button type="button" id="sf-negotiate-link" class="btn btn-secondary btn-sm">Negotiate in ArbiterMesh ↗</button>
+                <button type="button" id="sf-negotiate-link" class="btn btn-secondary btn-sm">Compare in ArbiterMesh ↗</button>
                 <button type="button" id="sf-cd-ask-btn" class="btn btn-ghost btn-sm">Ask AI</button>
               </div>
             </div>
@@ -271,6 +266,10 @@
         <div id="sf-thread-popover" class="sf-thread-popover-wrap" hidden></div>
       </div>
       <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+        <button type="button" id="sf-vault-btn" aria-controls="provider-vault-dialog" aria-haspopup="dialog" class="btn btn-secondary btn-sm sf-vault-btn" aria-label="API Key Settings" title="Manage API key and live models">
+        <span class="agui-dot amber" id="sf-vault-dot" aria-hidden="true"></span>
+        <span id="sf-vault-label">API Key</span>
+      </button>
         <button type="button" id="sf-header-new-chat-btn" class="icon-btn" style="height:28px;min-width:28px;padding:0;" title="New chat (archives current)" aria-label="New chat">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
         </button>
@@ -290,12 +289,12 @@
       <div id="sf-composer-shell" class="composer-shell">
         <div id="sf-model-popover" class="mp-popover" hidden></div>
         <div id="sf-usage-popover" class="sf-usage-popover" hidden></div>
-        <textarea id="sf-composer-input" data-agent-check="input" class="composer-textarea" rows="1" placeholder="Ask about courses or quotes…"></textarea>
+        <textarea id="ns-input" class="composer-textarea" rows="1" placeholder="Ask about courses or quotes…"></textarea>
         <div class="composer-toolbar">
           <div class="composer-left">
             <button type="button" id="sf-model-picker-btn" class="composer-model-btn" aria-haspopup="menu" aria-expanded="false" title="Switch provider or live model">
               <span class="agui-dot amber" id="sf-model-dot" aria-hidden="true"></span>
-              <span class="composer-model-label" id="sf-model-label">Connect API Key</span>
+              <span class="composer-model-label" id="sf-model-label">Model settings</span>
               <span aria-hidden="true">▾</span>
             </button>
             <div class="segmented sf-mode-toggle" role="group" aria-label="Copilot approval mode">
@@ -311,7 +310,7 @@
                 <path d="M9.5 2.5h5" />
               </svg>
             </button>
-            <button type="button" id="sf-send-btn" data-agent-check="send" class="composer-send-btn" aria-label="Send message">
+            <button type="button" id="ns-send" class="composer-send-btn" aria-label="Send message">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
             </button>
           </div>
@@ -324,5 +323,5 @@
 
   <script type="module" src="./app.js"></script>
   <script type="module" src="./site.js"></script>
-</body>
+<script type="module" src="./supply.js"></script><script type="module" src="./academy.js"></script></body>
 </html>

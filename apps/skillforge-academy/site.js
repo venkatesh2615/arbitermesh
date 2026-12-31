@@ -1,5 +1,13 @@
+import {bundlePanel,trackRun} from "./vendor/ag-ui-kit/bundle-panel.mjs";
+import { Engine, TraceBus } from "./runtime/index.js";
+import { OtariConnect } from "./runtime/otari-connect.js";
+import { OpenRouterConnect } from "./runtime/openrouter-connect.js";
+import { getSelectedByokProfile, loadByokStore, loadTabByokSetup, saveTabByokSetup } from "./runtime/byok.js";
+import { EnterKey } from "./runtime/enter-key.js";
+import { renderPresentation } from "./runtime/ui.js";
+import { LlmClient } from "./runtime/llm.js";
 import { App } from "./app.js";
-import { COURSES, TRACKS, formatUsd } from "./catalog.js";
+import { COURSES, TRACKS, formatUsd, computePublicQuote } from "./catalog.js";
 import {
   AgUiEventBus,
   AgUiThreadView,
@@ -149,7 +157,7 @@ export class AssistantMount {
 
     AssistantMount.busyBar = mountBusyComposerBar({
       container: document.querySelector("#sf-composer-shell") || document.querySelector("#sf-composer-wrap"),
-      sendBtn: document.querySelector("#sf-send-btn"),
+      sendBtn: document.querySelector("#ns-send"),
       onStop: () => AssistantMount.stopActiveTurn(),
     });
 
@@ -163,9 +171,7 @@ export class AssistantMount {
         void AssistantMount.dispatchPrompt(prompt, { title: course.title, image: course.image });
       };
     }
-    document.querySelector("#sf-hero-ask-btn")?.addEventListener("click", () => {
-      AssistantMount.setDrawerOpen(true);
-    });
+
 
     // Hydrate saved active thread immediately before network/engine boot.
     AssistantMount.hydrateActiveThread();
@@ -174,23 +180,7 @@ export class AssistantMount {
     AssistantMount.syncModelPill();
 
     try {
-      const [
-        { Engine, TraceBus },
-        { OtariConnect },
-        { OpenRouterConnect },
-        { getSelectedByokProfile, loadByokStore, loadTabByokSetup, saveTabByokSetup },
-        { EnterKey },
-        { renderPresentation },
-        { LlmClient },
-      ] = await Promise.all([
-        import("./runtime/index.js"),
-        import("./runtime/otari-connect.js"),
-        import("./runtime/openrouter-connect.js"),
-        import("./runtime/byok.js"),
-        import("./runtime/enter-key.js"),
-        import("./runtime/ui.js"),
-        import("./runtime/llm.js"),
-      ]);
+
       AssistantMount.LlmClientCtor = LlmClient;
 
       AssistantMount.enterKey = EnterKey;
@@ -208,8 +198,9 @@ export class AssistantMount {
         relayOrigin: RELAY_ORIGIN,
         otariConnect: OtariConnect,
         openrouterConnect: OpenRouterConnect,
-        byok: { loadByokStore, getSelectedByokProfile, saveTabByokSetup },
+        byok: { loadByokStore, getSelectedByokProfile, loadTabByokSetup, saveTabByokSetup },
         siteName: "SkillForge Academy",
+        onActivated: () => AssistantMount.setDrawerOpen(true),
         onRuntimeSync: ({ key, router, model, label }) => {
           AssistantMount.syncEngineLlm({ apiKey: key, router, modelId: model });
           if (status) status.textContent = `${label} · ${model.replace(/^models\//, "")}`;
@@ -241,6 +232,7 @@ export class AssistantMount {
       engine.modelOverride = tabSetup.model;
 
       await engine.loadTop();
+      AssistantMount.guestRouter = engine.top?.manifest?.llm_router?.publisher_funded ? engine.top.manifest.llm_router.base_url : null;
       if (typeof window !== "undefined") window.__nsweb = { engine, trace };
 
       AssistantMount.engine = engine;
@@ -273,6 +265,12 @@ export class AssistantMount {
   }
 
   static populateWelcomeCopy() {
+    if(document.documentElement.classList.contains("procure")){
+     document.querySelector("#sf-drawer-welcome h3").textContent="Ask about the offer";
+     document.querySelector("#sf-welcome-desc").textContent="Compare published AI service terms. Keep confidential project details out of chat.";
+     const input=document.querySelector("#ns-input");if(input)input.placeholder="Ask about AI terms…";
+     return;
+    }
     const count = COURSES.length;
     const desc = document.querySelector("#sf-welcome-desc");
     if (desc) {
@@ -318,7 +316,7 @@ export class AssistantMount {
     drawer.setAttribute?.("aria-hidden", String(!open));
     if (backdrop) backdrop.hidden = !open;
     fab?.setAttribute?.("aria-expanded", String(open));
-    if (open) document.querySelector("#sf-composer-input")?.focus?.();
+    if (open) document.querySelector("#ns-input")?.focus?.();
   }
 
   static bindDrawerShell() {
@@ -378,7 +376,17 @@ export class AssistantMount {
 
   static syncEngineLlm(active) {
     const engine = AssistantMount.engine;
-    if (!engine || !active?.apiKey) return;
+    if (!engine) return;
+    if (!active?.apiKey) {
+      if (AssistantMount.guestRouter && !engine.publisherFundedLLM) {
+        const baseUrl=AssistantMount.guestRouter;
+        engine.byokKey=""; engine.routerOverride=""; engine.modelOverride="";
+        engine.userRouter={baseUrl,mock:false,publisherFunded:true};
+        engine.publisherFundedLLM=true;
+        engine.top.llm=new AssistantMount.LlmClientCtor({...engine.userRouter,apiKey:"",trace:engine.trace});
+      }
+      return;
+    }
     const rawRouter = String(active.router || "");
     const resolvedRouter = rawRouter.startsWith("/") && typeof location !== "undefined"
       ? `${location.origin}${rawRouter}`
@@ -432,7 +440,7 @@ export class AssistantMount {
     const pop = document.querySelector("#sf-thread-popover");
     if (pop) pop.hidden = true;
     document.querySelector("#sf-thread-history-btn")?.setAttribute?.("aria-expanded", "false");
-    document.querySelector("#sf-composer-input")?.focus?.();
+    document.querySelector("#ns-input")?.focus?.();
   }
 
   static bindThreadControls() {
@@ -516,7 +524,7 @@ export class AssistantMount {
         labelEl.textContent = vault.mode === "auto" ? `Auto · ${short}` : `${active.providerLabel} · ${short}`;
         dotEl.className = "agui-dot emerald";
       } else {
-        labelEl.textContent = "Connect API Key";
+        labelEl.textContent = AssistantMount.engine?.publisherFundedLLM ? "Guest · Gemini 3.5 Flash-Lite" : "Connect API Key";
         dotEl.className = "agui-dot amber";
       }
     }
@@ -532,11 +540,12 @@ export class AssistantMount {
   }
 
   static buildFollowUps(finalResult) {
+    if(document.documentElement.classList.contains("procure"))return ["Which terms need human review?","Explain the monthly AI service fees."];
     const metaQueries = AssistantMount.engine?.top?.network?.metadata?.()?.sample_queries;
     const chips = [];
     const activeCourse = AssistantMount.activeCourseContext || COURSES.find((c) => c.id === App.page?.selectedTrackId);
 
-    if (activeCourse) {
+    if (activeCourse && !document.documentElement.classList.contains("procure")) {
       chips.push(`Quote 5 seats of ${activeCourse.title} with the 30-day cloud sandbox.`);
     }
     if (Array.isArray(metaQueries)) {
@@ -583,8 +592,18 @@ export class AssistantMount {
   static currentModelLabel() {
     const vault = loadProviderVault();
     const active = getActiveSelection(vault);
+    if(!active?.modelId && AssistantMount.engine?.publisherFundedLLM)return "Gemini 3.5 Flash-Lite";
     if (active?.modelId) return active.modelId.replace(/^models\//, "");
     return "SkillForge AI";
+  }
+
+  static calculator(id=App.page.selectedTrackId,seats=App.page.seats,lab=App.page.includeSandboxAddon){
+    if(document.documentElement.classList.contains("procure"))return;
+    bundlePanel(AssistantMount.threadView,{id,seats,lab,apply:args=>{
+      const r=App.page.selectTrack(args);
+      if(r.ok){AssistantMount.setDrawerOpen(false);App.page.openCourseModal(args.trackId);}
+      return r;
+    }});
   }
 
   static async dispatchPrompt(text, coursePreview = null, options = {}) {
@@ -623,10 +642,20 @@ export class AssistantMount {
     }
 
     if (!activeSelection && AssistantMount.needsKey(engine)) {
+      const page=App.page;
+      if(document.documentElement.classList.contains("procure")){AssistantMount.threadView?.appendAssistantCard({title:"Local guide",html:"<p>Select an offer to review its terms. Check both suppliers in Desk for a policy comparison.</p>"});return;}
+      const course=COURSES.find(c=>prompt.toLowerCase().includes(c.title.toLowerCase())) || COURSES.find(c=>c.id===page.selectedTrackId);
+      const seats=Number(prompt.match(/\b(\d+)\s*(?:seats?|people|learners?)/i)?.[1] || page.seats);
+      const lab=/without|own lab/i.test(prompt)?false:/sandbox|cloud lab/i.test(prompt)||page.includeSandboxAddon;
+      const estimate=computePublicQuote(course.id,seats,lab);
+      const answer=/recommend|which courses|top 3/i.test(prompt)
+        ? COURSES.filter(c=>!/MIT|Apache/i.test(prompt)||/MIT|Apache/.test(c.license)).sort((a,b)=>b.rating-a.rating).slice(0,3).map(c=>c.title+' ('+c.license+', '+formatUsd(c.askCents)+'/seat)').join(' / ')
+        : estimate.ok?course.title+' - '+seats+' seat(s) '+(lab?'with lab':'without lab')+' for '+estimate.quote.askDisplay+'. '+course.license+'. Check availability in course details.':estimate.reason;
+      AssistantMount.threadStore?.appendMessage({role:"assistant",raw:"Local catalog guide - "+answer,ts:Date.now()});
       const card = AssistantMount.threadView?.appendAssistantCard({
-        title: "API Key Needed",
+        title: "Local catalog guide",
         tone: "info",
-        html: `<p class="small" style="margin:0 0 8px;">Add your <strong>Google Gemini</strong>, <strong>Mozilla Otari</strong>, or <strong>OpenRouter</strong> key to chat live with SkillForge AI.</p>`,
+        html: "<p>"+escapeHtml(answer)+"</p><p>Catalog preview only. Connect a model for live chat.</p>",
       });
       if (card) {
         const btn = document.createElement("button");
@@ -636,6 +665,7 @@ export class AssistantMount {
         btn.addEventListener("click", () => AssistantMount.vaultModal?.open());
         card.appendChild(btn);
       }
+      AssistantMount.calculator(course.id,seats,lab);
       return;
     }
 
@@ -789,11 +819,12 @@ export class AssistantMount {
     const stats = AssistantMount.aguiBus?.finalizeTurnTelemetry({ model: activeModel }) || null;
     const followUps = AssistantMount.buildFollowUps(finalResult);
     AssistantMount.threadView?.finishTurn(stats, followUps);
+    if(finalResult && !finalResult.presentation && /seat|quote|price|cost|bundle|compare|deal/i.test(prompt)) AssistantMount.calculator();
 
     const savedSteps = [...flowSteps.values()].map((s) => ({
       label: s.label,
       icon: s.icon,
-      status: s.status === "running" ? "done" : s.status,
+      status: s.status,
       durationMs: s.durationMs ?? 0,
     }));
 
@@ -820,8 +851,8 @@ export class AssistantMount {
   }
 
   static bindComposer() {
-    const input = document.querySelector("#sf-composer-input");
-    const sendBtn = document.querySelector("#sf-send-btn");
+    const input = document.querySelector("#ns-input");
+    const sendBtn = document.querySelector("#ns-send");
     const newChatBtn = document.querySelector("#sf-new-chat-btn");
     const pickerBtn = document.querySelector("#sf-model-picker-btn");
     const popover = document.querySelector("#sf-model-popover");
@@ -988,8 +1019,24 @@ export class AssistantMount {
   }
 }
 
-if (typeof document !== "undefined" && document.readyState !== "loading") {
-  void AssistantMount.start();
-} else if (typeof document !== "undefined") {
-  document.addEventListener("DOMContentLoaded", () => void AssistantMount.start());
+if(typeof document!=="undefined"){
+  const boot=()=>{
+    const ready=AssistantMount.start();
+    document.addEventListener("submit",async event=>{
+      const form=event.target;
+      if(!form.matches?.(".quick-ask"))return;
+      event.preventDefault();
+      const field=form.querySelector("input"), prompt=field.value.trim();
+      if(!prompt || AssistantMount.activeBusy)return;
+      const submit=form.querySelector("button");submit.disabled=true;
+      try {
+        await ready;
+        AssistantMount.setDrawerOpen(true);
+        field.value="";
+        await AssistantMount.dispatchPrompt(prompt);
+      } finally {submit.disabled=false;}
+    });
+  };
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot,{once:true});
+  else boot();
 }

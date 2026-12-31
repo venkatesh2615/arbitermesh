@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Buyer time trial · ArbiterMesh</title><link rel="stylesheet" href="/field.css"></head>
+<body><main><a href="/">← ArbiterMesh Desk</a><h1>Buyer time trial</h1><p>Find the lowest eligible split, once by hand and once with the allocation tool. The order is randomized. Both trials use a fixed training rate sheet and identical requirements. Practice can influence the second attempt.</p><p>This voluntary test runs in this tab. No hold is placed. Download your result to share it yourself. No names or contact details are collected.</p><div id="trial"><button id="start">Start trial</button></div></main><script type="module">import {allocate} from "./vendor/arbiter-kit/allocation.mjs";
+import {formatUsd as usd,computePublicQuote} from "./vendor/catalog-kit/pricing.mjs";
+const target=document.querySelector("#trial"),order=Math.random()<.5?["manual","assisted"]:["assisted","manual"],results=[];
+const rates=[false,true].map(managed=>{
+ const max=managed?10:8,prices={};
+ for(let k=managed?3:1;k<=max;k++){
+  const value=computePublicQuote("sf-multiagent-pro",k,managed).quote.askCents;
+  prices[k]=managed?Math.round(value*(k>=5?94:104)/100):value;
+ }
+ return {prices,date:"fixed",remaining:max,managed}
+});
+const brief={count:12,minimum:6,cap:2000000,date:"fixed"};
+function start(){
+ const mode=order[results.length],best=allocate(rates,brief)[0];
+ const rows=Array.from({length:10},(_,i)=>"<tr><td>"+(i+1)+"</td>"+rates.map(r=>"<td>"+(r.prices[i+1]?usd(r.prices[i+1]):"—")+"</td>").join("")+"</tr>").join("");
+ target.innerHTML='<section><h2>'+mode+' · '+(results.length+1)+'/2</h2><p>Train 12 people together. At least six need managed labs. Stay within $20,000. Minimize the total.</p>'+(mode==="assisted"?'<p>Desk suggests '+best.seats.join(" + ")+' for '+usd(best.total)+'</p>':'')+'<table><tr><th>Seats</th><th>Buyer cloud</th><th>Managed</th></tr>'+rows+'</table><form><label>Buyer cloud seats<input type="number" name="own" required min="0" max="12"></label><label>Managed seats<input type="number" name="labs" required min="0" max="12"></label><button>Record answer</button></form><button id="skip">Unable to finish</button></section>';
+ const started=performance.now();
+ function save(pair){
+   const feasible=pair&&allocate(rates,brief).some(x=>x.eligible&&x.seats.join()===pair.join());
+   results.push({mode,seconds:+((performance.now()-started)/1000).toFixed(2),pair,feasible,optimal:!!pair&&pair.join()===best.seats.join(),abandoned:!pair});
+   if(results.length<2){target.innerHTML='<button>Begin second trial</button>';target.querySelector("button").onclick=start;return}
+   target.innerHTML="<section><h2>Session results</h2>"+results.map(x=>"<p>"+x.mode+" · "+x.seconds+" s · "+(x.abandoned?"abandoned":x.optimal?"lowest feasible cost":x.feasible?"valid but higher cost":"requirements missed")+"</p>").join("")+"<p>Lowest feasible cost is "+usd(best.total)+" for "+best.seats.join(" + ")+". One session cannot establish typical savings.</p><a download='buyer-trial.json'>Download my results</a></section>";
+   target.querySelector("a").href=URL.createObjectURL(new Blob([JSON.stringify({version:1,brief,results})],{type:"application/json"}));
+ }
+ target.querySelector("form").onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);save([+f.get("own"),+f.get("labs")])};
+ document.querySelector("#skip").onclick=()=>save(null);
+}
+document.querySelector("#start").onclick=start;</script></body></html>

@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Connect a provider · ArbiterMesh</title><link rel="stylesheet" href="/field.css"></head>
+<body><main><a href="/">← ArbiterMesh Desk</a><h1>Connect a provider</h1><p>Replace one team supplier on this browser. Only connect an authorized demo service that supports temporary holds. Obtain its public key directly from the operator. Never paste a private key.</p>
+<p><a href="/arbiter-kit-1.0.0.tgz" download>Download the kit and reference supplier</a></p>
+<output id="current"></output><form id="provider"><label>Provider origin<input type="url" name="origin" placeholder="https://provider.example" required></label>
+<label>Team role<select name="role"><option value="0">Buyer cloud · 1–8</option><option value="1">Managed lab · 3–10</option></select></label>
+<label>Public key in JWK format<textarea name="pin" required rows="4"></textarea></label>
+<p>Check reads the provider manifest. The first quote must match this public key. A provider can see your network address.</p>
+<button>Check provider</button></form><output id="status" role="status"></output><button id="connect" hidden>Use this provider</button><button id="reset">Restore default providers</button>
+<p>Reload any open Desk tabs after changes. Historical proofs for a custom supplier need the same provider and key for verification.</p><a href="/?team=1">Open team planner →</a></main><script type="module">import {inspect,current,key} from "./provider.js";
+const $=id=>document.getElementById(id);
+let checked;
+$("current").textContent=current()?.origin||"Using project demo suppliers.";
+$("provider").oninput=()=>{checked=null;$("connect").hidden=true};
+$("provider").onsubmit=async e=>{
+ e.preventDefault();
+ const f=new FormData(e.target);
+ $("status").textContent="Reading provider manifest…";
+ try{
+  const pin=JSON.parse(f.get("pin"));if("d" in pin)throw Error();
+  checked=await inspect(f.get("origin").trim().replace(/\/$/,""),pin,Number(f.get("role")));
+  $("connect").hidden=false;
+  $("status").textContent="Use "+checked.name+" at "+checked.origin+"? Quotes will be verified against the supplied public key.";
+ }catch{$("status").textContent="Could not verify the provider configuration. Check the public key, role, manifest and CORS."}
+};
+function persist(p){
+ if(localStorage.getItem("am-team-pending-v1")){$("status").textContent="Resolve the pending team order first.";return}
+ if(p)localStorage.setItem(key,JSON.stringify(p));else localStorage.removeItem(key);
+ location.reload();
+}
+$("connect").onclick=()=>{if(checked)persist(checked)};
+$("reset").onclick=()=>persist(null);</script></body></html>

@@ -27,6 +27,7 @@ const { registerActions: registerBridgeActions } = await import("../bridge/bridg
 const { AssistantMount } = await import("../site.js");
 
 if (!App.page) initPage();
+App.page.holdTransport = async () => "SF-test";
 
 async function loadNetwork() {
   const config = JSON.parse(await readFile(new URL(`../${NETWORK_NAME}.network.json`, import.meta.url), "utf8"));
@@ -136,7 +137,7 @@ test("SkillForge bridge shares reads publicly and restricts hold_partner_cohort 
   const entries = [...registry.entries.values()];
   const reads = entries.filter((a) => a.effect === "read");
   const writes = entries.filter((a) => a.effect !== "read");
-  assert.equal(reads.length, 2);
+  assert.equal(reads.length, 3);
   assert.ok(reads.every((a) => a.callerOrigins.includes("*")));
   assert.equal(writes.length, 1);
   assert.equal(writes[0].name, "hold_partner_cohort");
@@ -163,7 +164,7 @@ test("SkillForge Streamable HTTP /mcp handles initialize, tools/list, and SSE to
     })
   );
   const listJson = await listResp.json();
-  assert.equal(listJson.result.tools.length, 3);
+  assert.equal(listJson.result.tools.length, 5);
 
   const sseResp = await handleMcpRequest(
     new Request("http://localhost:8081/mcp", {

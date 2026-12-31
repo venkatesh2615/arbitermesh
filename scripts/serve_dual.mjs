@@ -1,8 +1,10 @@
 /**
  * Dual-origin local development server with full WWAW CORS headers and
- * live Streamable HTTP /mcp routing on Origin 2 (http://localhost:8081/mcp).
+ * live Streamable HTTP /mcp routing on Origin 2 (http://127.0.0.1:8081/mcp).
  */
 
+import {DatabaseSync} from 'node:sqlite';
+import {schema, onRequest as api} from '../apps/skillforge-academy/functions/exchange.js';
 import http from "node:http";
 import path from "node:path";
 import { readFile, realpath, stat } from "node:fs/promises";
@@ -40,6 +42,8 @@ function isPublicCorsPath(relPath) {
 }
 
 async function createStaticServer({ folder, host, port, mcpEnabled = false, llmRelayEnabled = false }) {
+  const db = mcpEnabled ? new DatabaseSync(':memory:') : null;
+  db?.exec(schema);
   const realRoot = await realpath(folder);
   const server = http.createServer(async (req, res) => {
     const reqUrl = new URL(req.url || "/", `http://${host}:${port}`);
@@ -71,7 +75,17 @@ async function createStaticServer({ folder, host, port, mcpEnabled = false, llmR
       }
       return;
     }
-    if (mcpEnabled && reqUrl.pathname === "/mcp") {
+    if (mcpEnabled && reqUrl.pathname === "/exchange") {
+      const data=[];
+      for await(const chunk of req) data.push(chunk);
+      const request=new Request(reqUrl.href,{headers:req.headers,method:req.method,body:req.method==="POST"?Buffer.concat(data):undefined});
+      const response=await api({request,env:{PROVIDER:port===8082?"orbit":"skillforge",DB:{
+        prepare(sql){const st=db.prepare(sql);return {bind:(...args)=>({first:()=>st.get(...args),run:()=>st.run(...args)})}}
+      }}});
+      res.writeHead(response.status,Object.fromEntries(response.headers));
+      res.end(await response.text());return;
+    }
+    if (mcpEnabled && port!==8082 && reqUrl.pathname === "/mcp") {
       try {
         const chunks = [];
         for await (const chunk of req) chunks.push(chunk);
@@ -153,10 +167,13 @@ await createStaticServer({
 
 await createStaticServer({
   folder: path.join(root, "apps", "skillforge-academy"),
-  host: "localhost",
+  host: "127.0.0.1",
   port: 8081,
   mcpEnabled: true,
 });
 
 console.log("Origin 1 (ArbiterMesh Desk):   http://127.0.0.1:8080/");
-console.log("Origin 2 (SkillForge Academy): http://localhost:8081/  (+ /mcp)");
+console.log("Origin 2 (SkillForge Academy): http://127.0.0.1:8081/  (+ /mcp)");
+
+await createStaticServer({folder:path.join(root,"apps","orbit-labs"),host:"127.0.0.1",port:8082,mcpEnabled:true});
+console.log("Orbit Labs: http://127.0.0.1:8082/");

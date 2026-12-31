@@ -1079,6 +1079,7 @@ export function selectBestAutoRoute(vault, taskHint = "") {
 }
 
 export function getActiveSelection(vault, taskHint = "") {
+  if(vault.mode==="guest")return null;
   if (vault.mode === "auto") {
     const auto = selectBestAutoRoute(vault, taskHint);
     if (auto) {

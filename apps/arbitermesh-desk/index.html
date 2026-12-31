@@ -1,16 +1,15 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <link rel="modulepreload" href="./runtime/ui.js" />
+  <link rel="modulepreload" href="./runtime/index.js" />
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>ArbiterMesh — Get the Best Course Deal with AI</title>
+  <title>ArbiterMesh — AI licensing and hosting review</title>
   <link rel="agent-manifest" type="application/json" href="/agent-manifest.json" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
-</head>
-<body>
+<link rel="stylesheet" href="./future.css"></head>
+<body class="ai-collapsed">
   <header class="am-topbar" role="banner">
     <a class="am-brand" href="./">
       <div class="am-mark" aria-hidden="true">
@@ -21,13 +20,13 @@
       </div>
       <div>
         <div class="am-brand-title">ArbiterMesh</div>
-        <div class="am-brand-sub">AI Deal Studio</div>
+        <div class="am-brand-sub">AI procurement</div>
       </div>
     </a>
 
     <nav class="am-tabs" aria-label="Views">
-      <button type="button" id="tab-deals" class="am-tab active" aria-pressed="true">Courses &amp; Deals</button>
-      <button type="button" id="tab-audit" class="am-tab" aria-pressed="false" aria-controls="view-audit">Receipts &amp; Audit</button>
+      <button type="button" id="tab-deals" class="am-tab active" aria-pressed="true">Workspace</button>
+      <button type="button" id="tab-audit" class="am-tab" aria-pressed="false" aria-controls="view-audit">Records</button>
     </nav>
 
     <div class="am-top-actions">
@@ -36,29 +35,19 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
         </span>
       </button>
-      <button type="button" id="toggle-ai-btn" class="btn btn-primary btn-sm" aria-expanded="true" aria-controls="ai-panel">Deal AI</button>
+      <button type="button" id="toggle-ai-btn" class="btn btn-primary btn-sm" aria-expanded="false" aria-controls="ai-panel">Ask AI</button>
     </div>
   </header>
 
   <!-- Primary View: Viewport-Locked Desktop Split Workspace -->
   <main id="view-deals" class="deals-layout">
     <div class="left-stage">
-      <section class="deal-hero">
-        <div class="deal-hero-copy">
-          <span class="hero-shield-kicker">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5.5c0 4.6 3 8.1 7 9.5 4-1.4 7-4.9 7-9.5V6l-7-3Z"/><path d="m9.5 12 1.8 1.8 3.5-3.6"/></svg>
-            Private Budget Shield: Active
-          </span>
-          <h1>Pick or drag a course to get the best AI-negotiated deal</h1>
-          <p>Your max budget stays local and never leaves this browser — never sent to AI models or partner sites.</p>
-        </div>
-        <div class="hero-stat-row">
-          <div class="hero-stat"><span>Best Price</span><strong id="hero-best-price">—</strong></div>
-          <div class="hero-stat"><span>You Save</span><strong id="hero-best-save">—</strong></div>
-          <div class="hero-stat"><span>Private Max</span><strong id="hero-sealed">$5,200</strong></div>
-        </div>
+      <section id="journey">
+        <article id="decision"><h1>Can we ship <em>this AI?</em></h1><p>Compare Qwen commercial usage rights with EU hosting and retention requirements. Loading the procurement tools…</p><noscript>JavaScript is required to verify the supplier offers.</noscript></article><aside id="policy-side" hidden aria-label="Procurement evidence"></aside><aside id="team-side" hidden aria-label="Supplier allocation and activity"></aside>
+        <div class="visual"><canvas id="weave" aria-hidden="true"></canvas></div>
+        <div class="scene-foot"><span>ArbiterMesh &nbsp; / &nbsp; Buyer workspace</span><button id="motion">Pause motion</button></div>
       </section>
-
+      <section id="catalog" hidden><h2>Choose your program</h2>
       <div class="market-toolbar">
         <div id="cat-pills" class="cat-pills" role="tablist" aria-label="Course categories">
           <button type="button" class="cat-btn active" data-group="All">All</button>
@@ -92,70 +81,74 @@
 
       <nav id="course-pagination" class="course-pagination" aria-label="Course pagination"></nav>
 
-      <!-- Active Deal Studio Card -->
-      <section id="active-deal-card" class="active-deal-card" aria-label="Active deal summary">
-        <div class="deal-top-row">
-          <div style="min-width:0;">
-            <strong id="deal-course-title" class="deal-course-heading">Select or drag a course</strong>
-            <div class="small muted" id="deal-course-meta">Deterministic Nash bargaining across verified peer offers</div>
-          </div>
-          <div class="deal-top-badges">
-            <span id="privacy-shield-badge" class="badge badge-emerald">Private Budget Shield · Local only</span>
-            <span id="mcp-status-badge" class="badge badge-cyan">MCP Ready</span>
-            <a id="skillforge-link" class="btn btn-secondary btn-sm" href="https://skillforge-academy.pages.dev/" target="_blank" rel="noopener noreferrer">SkillForge ↗</a>
-          </div>
-        </div>
-
-        <div class="deal-controls-grid">
-          <div class="deal-inputs-row">
-            <div class="field">
-              <label for="desk-seats">Team Seats (1–25)</label>
-              <input id="desk-seats" type="number" min="1" max="25" value="3" />
-            </div>
-            <div class="field">
-              <label for="vault-ceiling">Private Max Budget (USD)</label>
-              <input id="vault-ceiling" type="number" min="100" step="50" value="5200" />
-            </div>
-            <div class="field">
-              <label for="desk-sla">Max SLA (Days)</label>
-              <input id="desk-sla" type="number" min="1" max="60" value="10" />
-            </div>
-          </div>
-          <div class="deal-toggles-row">
-            <label class="deal-toggle-pill">
-              <input id="desk-sandbox" type="checkbox" checked />
-              <span>+30d Cloud Sandbox</span>
-            </label>
-            <label class="deal-toggle-pill">
-              <input id="desk-open-license" type="checkbox" checked />
-              <span>Open License Only</span>
-            </label>
-          </div>
-        </div>
-
-        <div class="deal-verdict-row">
-          <div class="dv-box"><span>Vendor Ask</span><strong id="dv-ask">—</strong></div>
-          <div class="dv-box"><span>Nash Settled</span><strong id="dv-settled" class="emerald">—</strong></div>
-          <div class="dv-box"><span>Savings</span><strong id="dv-savings" class="cyan">—</strong></div>
-          <div class="dv-box"><span>Best Vendor</span><strong id="dv-vendor" class="dv-vendor-name">—</strong></div>
-        </div>
-
-        <div class="deal-actions-row">
-          <button type="button" id="btn-ask-ai-deal" class="btn btn-primary btn-sm">Ask AI to Negotiate</button>
-          <button type="button" id="btn-probe-mcp" class="btn btn-secondary btn-sm">Sync Live /mcp Quote</button>
-          <button type="button" id="btn-commit-deal" class="btn btn-danger btn-sm">Commit &amp; Sign Receipt</button>
-        </div>
-      </section>
+      </section><nav class="supplier-links" aria-label="Supplier services"><span>Demo suppliers</span><a id="skillforge-link" href="https://skillforge-academy.pages.dev/" target="_blank" rel="noopener noreferrer">SkillForge Academy ↗</a><a href="https://arbitermesh-orbit.pages.dev/" target="_blank" rel="noopener noreferrer">Orbit Labs ↗</a><a href="?training=1">Training archive</a></nav>
     </div>
   </main>
 
   <!-- Secondary View: Receipts & Audit (Sits cleanly beside docked AI pane!) -->
   <section id="view-audit" class="audit-wrap view-hidden">
+    <header class="record-lead"><span>ARBITERMESH / LOCAL ARCHIVE</span><h1>Decision records</h1><p>Verify the signed terms behind your decision.</p><button data-do="back" class="btn btn-secondary">Back to workspace</button></header>
+    <section class="surface-card" id="ai-proof"><h2>AI service reservations</h2><div id="ai-records"></div><p><label>Verify an exported file locally <input id="import-policy" type="file" accept=".json,application/json"></label></p><p id="policy-verdict" role="status"></p><small>Verification covers the two supplier statements and the linked policy. It excludes the private spending limit and advisory notes.</small></section>
+    <p><a href="/arbiter-kit-1.0.0.tgz" download>Download Arbiter Kit 1.0.0</a> · Supplier audit CLI and receipt tools for developers</p>
+    <details id="training-records"><summary>Training reservations and studies</summary><section class="surface-card"><h2>Team allocations</h2><div id="team-log"></div><div role="status" id="team-verdict"></div><p><a href="/study.html">Timed training trial ↗</a> · <a href="/join.html">Connect a training provider ↗</a></p></section>
+    <section class="surface-card"><h2>Hold history</h2><div id="decisions"></div><div role="status" id="historyStatus"></div></section>
+<div id="signed-panel" class="surface-card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">Latest receipt</h2>
+          <p class="card-sub">Verify the saved terms or download a copy.</p>
+        </div>
+        <arbiter-receipt-badge id="receipt-badge"></arbiter-receipt-badge>
+      </div>
+      <div id="receipt-body"></div>
+      <div id="consent-log-body" class="consent-log-wrap"></div>
+      <div class="btn-row">
+        <button type="button" id="btn-verify-receipt" class="btn btn-secondary btn-sm">Verify original</button>
+        <button type="button" id="btn-tamper-receipt" class="btn btn-secondary btn-sm">Test an altered copy</button>
+        <button type="button" id="btn-export-receipt" class="btn btn-secondary btn-sm">Export Receipt JSON</button>
+        <span id="receipt-verify-status" role="status" aria-live="polite"></span>
+      </div>
+      <details><summary>How verification works</summary><p id="governance-policy" class="small muted" style="margin:10px 0 2px;">The buyer signature checks the saved decision. The supplier signature authenticates the quoted terms and hold reference. A verified record can outlast a temporary hold.</p>
+      <p id="provenance-policy" class="small muted" style="margin:0;">Source, course license and permission history are included. Only share exported records with people you trust.</p></details>
+    </div>
+
+    </details><details class="surface-card"><summary>Agent activity &amp; saved preferences</summary><p>Stores up to 60 activity entries here. Manage chat memory separately in Ask AI → chat history.</p><button class="btn btn-secondary" data-do="forget">Clear activity and brief preferences</button><div id="activity"></div></details>
+<details class="surface-card"><summary>Agent runs and system checks</summary>    <div class="surface-card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">Agent activity</h2>
+          <p class="card-sub">Typed events projected from multi-agent runtime spans and tool calls.</p>
+        </div>
+        <button type="button" id="btn-export-trace" class="btn btn-secondary btn-sm">Export activity</button>
+      </div>
+      <div id="trace-metrics" class="kpi-ribbon" style="margin-bottom:12px;"></div>
+      <div id="agui-filter-bar" class="cat-pills" style="margin-bottom:10px;">
+        <button type="button" class="cat-btn active" data-family="all">All</button>
+        <button type="button" class="cat-btn" data-family="lifecycle">Lifecycle</button>
+        <button type="button" class="cat-btn" data-family="messages">Messages</button>
+        <button type="button" class="cat-btn" data-family="tools">Tools</button>
+        <button type="button" class="cat-btn" data-family="state">State Deltas</button>
+      </div>
+      <div id="trace-spans" class="trace-list"></div>
+    </div>
+
     <div class="surface-card">
       <div class="card-head">
         <div>
-          <h2 class="card-title">Comparison Matrix &amp; Pareto Frontier</h2>
-          <p class="card-sub">Integer-cent Nash midpoint pricing computed deterministically in code.</p>
+          <h2 class="card-title">System checks</h2>
+          <p class="card-sub">Zero-key browser verification across Nash math, Unicode traps, egress scan, ECDSA tamper, CORS, and live /mcp.</p>
+        </div>
+        <button type="button" id="btn-run-evals" class="btn btn-primary btn-sm">Run 8-Point Audit</button>
+      </div>
+      <details><summary>Check related open-source packages</summary><p>Read current versions and declared licenses from npm and PyPI. These are learning references, separate from course licenses.</p><button data-do="metadata" class="btn btn-secondary">Review data sources</button><div id="registry-results" role="status"></div></details>
+      <div id="benchmark" role="status"></div><div id="eval-results" class="eval-list"></div>
+    </div>
+</details>    <details class="surface-card"><summary>Training price simulations</summary>
+    <div class="surface-card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">Modeled alternatives</h2>
+          <p class="card-sub">Illustrative midpoint calculations. CloudBench and OpenScholars are simulated. Live offers appear in the workspace after permission.</p>
         </div>
         <span class="badge badge-emerald">Zero LLM Math</span>
       </div>
@@ -165,8 +158,8 @@
             <tr>
               <th>Vendor &amp; Offer</th>
               <th>Ask</th>
-              <th>Settled</th>
-              <th>Savings</th>
+              <th>Estimate</th>
+              <th>Difference</th>
               <th>SLA</th>
               <th>License</th>
               <th>Verdict</th>
@@ -186,57 +179,7 @@
       </div>
     </div>
 
-    <div class="surface-card">
-      <div class="card-head">
-        <div>
-          <h2 class="card-title">AI Commons Provenance &amp; ECDSA P-256 Receipt Ledger</h2>
-          <p class="card-sub">Tamper-evident hash-chained receipts persisted in this browser, recording source origins, licenses, and consent.</p>
-        </div>
-        <arbiter-receipt-badge id="receipt-badge"></arbiter-receipt-badge>
-      </div>
-      <div id="receipt-body"></div>
-      <div id="consent-log-body" class="consent-log-wrap"></div>
-      <div class="btn-row">
-        <button type="button" id="btn-verify-receipt" class="btn btn-secondary btn-sm">Verify Integrity</button>
-        <button type="button" id="btn-tamper-receipt" class="btn btn-secondary btn-sm">Simulate 1-Byte Tamper</button>
-        <button type="button" id="btn-export-receipt" class="btn btn-secondary btn-sm">Export Receipt JSON</button>
-        <span id="receipt-verify-status" role="status" aria-live="polite"></span>
-      </div>
-      <p id="governance-policy" class="small muted" style="margin:10px 0 2px;">Governance: Irreversible settlements require explicit human confirmation, version locking, and ECDSA P-256 provenance hashing.</p>
-      <p id="provenance-policy" class="small muted" style="margin:0;">Attribution: Source origins, open licenses, and consent approvals are anchored in every receipt.</p>
-    </div>
-
-    <div class="surface-card">
-      <div class="card-head">
-        <div>
-          <h2 class="card-title">Live AG-UI v1.0 Event Stream</h2>
-          <p class="card-sub">Typed events projected from multi-agent runtime spans and tool calls.</p>
-        </div>
-        <button type="button" id="btn-export-trace" class="btn btn-secondary btn-sm">Export Trace JSON</button>
-      </div>
-      <div id="trace-metrics" class="kpi-ribbon" style="margin-bottom:12px;"></div>
-      <div id="agui-filter-bar" class="cat-pills" style="margin-bottom:10px;">
-        <button type="button" class="cat-btn active" data-family="all">All</button>
-        <button type="button" class="cat-btn" data-family="lifecycle">Lifecycle</button>
-        <button type="button" class="cat-btn" data-family="messages">Messages</button>
-        <button type="button" class="cat-btn" data-family="reasoning">Reasoning</button>
-        <button type="button" class="cat-btn" data-family="tools">Tools</button>
-        <button type="button" class="cat-btn" data-family="state">State Deltas</button>
-      </div>
-      <div id="trace-spans" class="trace-list"></div>
-    </div>
-
-    <div class="surface-card">
-      <div class="card-head">
-        <div>
-          <h2 class="card-title">8-Point Spec, Security &amp; Determinism Audit</h2>
-          <p class="card-sub">Zero-key browser verification across Nash math, Unicode traps, egress scan, ECDSA tamper, CORS, and live /mcp.</p>
-        </div>
-        <button type="button" id="btn-run-evals" class="btn btn-primary btn-sm">Run 8-Point Audit</button>
-      </div>
-      <div id="eval-results" class="eval-list"></div>
-    </div>
-  </section>
+    </details>  </section>
 
   <div id="ai-backdrop" class="ai-backdrop" hidden></div>
 
@@ -260,10 +203,7 @@
         <div id="thread-history-popover" class="ai-floating-popover ai-thread-pop-pos" hidden></div>
       </div>
       <div class="ai-head-controls">
-        <div class="mode-toggle" role="group" aria-label="Agent autonomy mode">
-          <button type="button" id="mode-assisted" class="active" title="Asks before cross-origin partner calls and irreversible commits">Ask</button>
-          <button type="button" id="mode-auto" title="Auto-runs read-only partner scouting; still requires confirmation to commit">Auto</button>
-        </div>
+
         <button type="button" id="topbar-keys-btn" class="ai-keys-pill" aria-label="API Key Settings" aria-haspopup="dialog" aria-controls="provider-vault-dialog" title="API Keys & Live Models">
           <span id="top-keys-dot" class="agui-dot amber" aria-hidden="true"></span>
           <span id="top-keys-label">API Key</span>
@@ -281,12 +221,12 @@
     <!-- Scrollable Conversation Viewport -->
     <div class="ai-scroll-body">
       <div id="ai-welcome" class="ai-welcome">
-        <h2>Drag any course here — or ask</h2>
-        <p>Compare peer offers, stream live negotiation math, and keep your max budget local inside this browser.</p>
+        <h2>Ask about your brief</h2>
+        <p>Review AI terms and compare suppliers. Enter private amounts only in the brief.</p>
         <div class="ai-chips">
-          <button type="button" class="chip-btn" data-prompt="Evaluate the Nash bargaining outcome using my private budget ceiling and recommend the best course deal.">Best Deal Now</button>
-          <button type="button" class="chip-btn" data-prompt="Compare the top 3 courses for a multi-agent engineering team and show a markdown comparison table.">Compare Top 3</button>
-          <button type="button" class="chip-btn" data-prompt="Ask SkillForge Academy for live pricing on 4 seats and verify open-source attribution.">Live MCP Quote</button>
+          <button type="button" class="chip-btn" data-prompt="Check the AI license and hosting offers against my procurement policy.">Screen AI offers</button>
+          <button type="button" class="chip-btn" data-prompt="Explain the difference between model licensing and hosting.">Rights vs. hosting</button>
+          <button type="button" class="chip-btn" data-prompt="Which AI deployment checks require a human reviewer?">Human review</button>
         </div>
       </div>
 
@@ -298,12 +238,12 @@
       <div id="composer-shell" class="composer-shell">
         <div id="model-popover" class="mp-popover" hidden></div>
         <div id="usage-popover" class="ai-floating-popover ai-usage-pop-pos" hidden></div>
-        <textarea id="composer-input" data-agent-check="input" class="composer-textarea" rows="1" placeholder="Ask about a deal or drop a course…"></textarea>
+        <textarea id="ns-input" class="composer-textarea" rows="1" placeholder="Ask about licensing or deployment…"></textarea>
         <div class="composer-toolbar">
           <div class="composer-left">
             <button type="button" id="model-picker-btn" class="composer-model-btn" aria-haspopup="menu" aria-expanded="false">
               <span id="model-dot" class="agui-dot amber" aria-hidden="true"></span>
-              <span id="model-label" class="composer-model-label">Connect API Key</span>
+              <span id="model-label" class="composer-model-label">Model settings</span>
               <span aria-hidden="true">▾</span>
             </button>
             <button type="button" id="usage-meter-btn" class="composer-usage-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="usage-popover" title="This chat so far — token & cache usage">
@@ -312,7 +252,7 @@
             </button>
           </div>
           <div class="composer-right">
-            <button type="button" id="send-btn" data-agent-check="send" class="composer-send-btn" aria-label="Send message">
+            <button type="button" id="ns-send" class="composer-send-btn" aria-label="Send message">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
             </button>
           </div>
@@ -331,5 +271,5 @@
 
   <script type="module" src="./app.js"></script>
   <script type="module" src="./site.js"></script>
-</body>
+<script type="module" src="./purchase.js"></script><script type="module" src="./weave.js"></script></body>
 </html>
